@@ -1,4 +1,4 @@
-# Kalemle Çiz — "Draw with a Pen, Let the Teacher Explain"
+# SnipTutor (Kalemle Çiz) — "Draw with a Pen, Let the Teacher Explain"
 
 An Android overlay tutor that lives **on top of your study app**. While you work in
 Samsung Notes (or any PDF/question app), a floating **Ask** button lets you select a
