@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kalemle Çiz</string>
+    <string name="tile_label">Sor Butonu</string>
+    <string name="accessibility_label">Kalemle Çiz Hoca Servisi</string>
+    <string name="accessibility_desc">S Pen ile seçtiğiniz soruları yakalayıp yapay zekaya iletir. Ekran görüntüsü yalnızca bellekte işlenir, hiçbir yere kaydedilmez.</string>
+</resources>

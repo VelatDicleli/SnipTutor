@@ -1,0 +1,15 @@
+# --- Gizli değerler: ASLA commit edilmez ---
+secrets.properties
+local.properties
+
+# --- Test ekran görüntüleri (API anahtarı / soru içeriği sızıntısı riski) ---
+/*.png
+
+# --- Android / Gradle ---
+.gradle/
+.kotlin/
+build/
+app/build/
+*.iml
+.idea/
+.cxx/
