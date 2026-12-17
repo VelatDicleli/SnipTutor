@@ -1,140 +1,189 @@
-# SnipTutor (Kalemle Çiz) — "Draw with a Pen, Let the Teacher Explain"
+<div align="center">
 
-An Android overlay tutor that lives **on top of your study app**. While you work in
-Samsung Notes (or any PDF/question app), a floating **Ask** button lets you select a
-question with your S Pen — the screen is never frozen, nothing is ever saved to disk,
-and a streamed, line-by-line explanation appears in a draggable floating card and is
-read aloud in Turkish as it is written.
+# ✏️ SnipTutor <sub>(Kalemle Çiz)</sub>
 
-> Personal project, single-user APK. UI strings and AI prompts are in Turkish —
-> that is the product's target behavior, not unfinished localization.
+**Draw with a pen. Let the teacher explain.**
 
-## How it works
+An Android overlay tutor that lives **on top of your study app** — select any question
+with your S Pen and get a streamed, line-by-line, read-aloud explanation in a
+floating card. The screen is never frozen. Nothing is ever saved to disk.
 
-1. Tap the floating **Sor** button (edge-snapping, draggable, Quick Settings tile toggle).
-2. The live screen dims (~40%) — the background stays the real app, no screenshot is shown.
-3. Drag a rectangle over the question with S Pen (finger supported, palm rejection).
-4. The moment the pen lifts (**0 ms wait**), the selection is cropped in RAM, sent to
-   an AI provider, and the answer card opens on the opposite side of the selection.
-5. The answer streams line by line — each completed line is normalized and queued for TTS.
-6. Tap any line for **"Explain this step"**, use quick-reply chips under
-   **"Ask the teacher"**, copy everything as clean plain text into Samsung Notes.
+![Platform](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
+![Language](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)
+![UI](https://img.shields.io/badge/Jetpack%20Compose-2024.12-4285F4)
+![Min%20SDK](https://img.shields.io/badge/minSdk-31-blue)
+![Target%20SDK](https://img.shields.io/badge/targetSdk-35-blue)
+![ABI](https://img.shields.io/badge/ABI-arm64--v8a-green)
+![Tests](https://img.shields.io/badge/tests-JUnit%204-orange)
 
-## Key features
+</div>
 
-- **Zero-latency capture** — `AccessibilityService.takeScreenshot()`, RAM-only
-  `HardwareBuffer → software copy → crop → recycle`. No `MediaProjection` prompt,
-  no disk writes, no storage permission.
-- **Hybrid OCR ↔ vision pipeline** — bundled ML Kit OCR (text path) for
-  text-heavy modules, small RAM JPEG (80–1024 px, q75–80) for math/figures/handwriting.
-  Heuristic OCR quality checks trigger automatic JPEG fallback (ML Kit returns no confidence).
-- **Subject modules** — one-letter badge on the button (`M` Math, `İ` English/YDS,
-  `F` Science, `S` Verbal, `O` Auto) switches prompt + capture pipeline per subject.
-- **Hold Context** — capture a passage without sending it; it is attached as
-  `contextPassage` to the next question.
-- **Three TTS engines** — pre-warmed on-device `TextToSpeech` (instant),
-  Gemini cloud TTS (natural voice, PCM via `AudioTrack`, quota fallback),
-  and a keyless Microsoft Edge neural TTS port (`EdgeDrm` Sec-MS-GEC v2 token,
-  verified against `reference/test_vectors.txt`, device-voice fallback on failure).
-- **Follow-up questions** — text-only by default (~0.9 s first token); optional
-  "include image" reuses the JPEG already in RAM.
-- **Privacy by design** — API keys encrypted with Android Keystore AES/GCM;
-  captures live and die in RAM (`fill(0)` + `recycle()`); `allowBackup=false`.
-- **Two AI providers** — Gemini and Claude, SSE streaming over a warm HTTP/2
-  OkHttp pool, monotonic `requestId` race protection.
+---
 
-## Tech stack
+## 🎯 What it does
 
-| Layer | Choice |
+While you work in **Samsung Notes** (or any PDF / question app), a floating
+**Sor** button stays at the screen edge. Tap it, drag a rectangle over the
+question with your S Pen — and the moment the pen lifts, the answer starts
+streaming into a draggable card **on the opposite side of your selection**,
+read aloud in Turkish line by line.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│  Samsung Notes / PDF / any app            ┌───────────────┐  │
+│                                            │   ┌───┐       │  │
+│   question text  ┌──────────┐              │   │Sor│  M    │  │
+│   with options   │ selection│  S Pen drag  │   └───┘       │  │
+│                  └──────────┘ ──────────►  │               │  │
+│                                            └───────────────┘  │
+└──────────────────────────────────────────────────────────────┘
+              │ pen lifts (0 ms wait)
+              ▼
+   RAM crop → OCR/JPEG → AI (Gemini/Claude) → streaming card + TTS 🔊
+```
+
+## ⚡ The 5-second flow
+
+| # | Step | What happens under the hood |
+|---|------|------------------------------|
+| 1 | **Tap `Sor` button** | Edge-snapping floating button + subject badge (`M İ F S O`). TTS engine & HTTP/2 pool pre-warm in background. |
+| 2 | **Select** | Live screen dims ~40% — **no frozen screenshot, ever**. S Pen priority, finger support, palm rejection. |
+| 3 | **Pen lifts** | `takeScreenshot()` → `HardwareBuffer` → software copy → crop → **full-screen bitmap recycled instantly**. |
+| 4 | **AI streams** | Hybrid OCR (ML Kit) or JPEG sent over warm HTTP/2; answer lines flow into the card as they arrive. |
+| 5 | **Listen & learn** | Each finished line → `SymbolNormalizer` → TTS queue. Tap a line → *"Explain this step"*. Copy all → paste into Notes. |
+
+## 🧠 Architecture at a glance
+
+```mermaid
+flowchart LR
+    subgraph Device["📱 Android device"]
+        A11y["StudyAccessibilityService<br/><i>takeScreenshot + foreground tracking</i>"]
+        Tile["FloatingControlTileService<br/><i>Quick Settings toggle</i>"]
+        Ctrl["OverlayController<br/><i>orchestrator · state machine · RAM wipe</i>"]
+
+        subgraph Capture["capture/"]
+            Pipe["RamCapturePipeline<br/>crop → resize → JPEG → wipe"]
+            OCR["OnDeviceOcrEngine<br/>ML Kit + heuristic quality gate"]
+            Map["CoordinateMapper"]
+        end
+
+        subgraph Overlay["overlay/"]
+            Btn["FloatingAskButton"]
+            Dim["DimSelectionOverlay"]
+            Card["AnswerFloatingCard<br/>(Compose)"]
+        end
+
+        subgraph AI["ai/"]
+            Prov["AiProvider<br/>SSE streaming contract"]
+            Gem["GeminiProvider"]
+            Cla["ClaudeProvider"]
+            Prompts["PromptRegistry<br/>CORE + module prompts"]
+        end
+
+        subgraph TTS["tts/"]
+            Warm["WarmTtsEngine<br/>on-device"]
+            GTTS["GeminiTtsEngine<br/>cloud PCM"]
+            Edge["EdgeTtsEngine + EdgeDrm<br/>neural, keyless"]
+            Seq["LineSequencer<br/>ordered playback"]
+        end
+    end
+
+    Cloud["☁️ Gemini / Claude API"]
+    EdgeAPI["☁️ Edge neural TTS"]
+
+    Tile --> Ctrl
+    A11y --> Ctrl
+    Ctrl --> Btn & Dim & Card
+    Dim --> Pipe & OCR & Map
+    Ctrl --> Prov
+    Prov --> Gem & Cla
+    Gem & Cla --> Cloud
+    Prompts -.-> Prov
+    Card --> TTS
+    Warm & GTTS & Edge --> Seq
+    Edge --> EdgeAPI
+    GTTS --> Cloud
+```
+
+## ✨ Feature matrix
+
+| Feature | Detail |
 |---|---|
-| Language | Kotlin, single `app` module |
-| UI | Jetpack Compose (settings, answer card) + classic `View`/`Canvas` overlays (dim, selection, button) |
-| Screen capture | `AccessibilityService.takeScreenshot()` + `TYPE_WINDOW_STATE_CHANGED` foreground tracking |
-| Toggle | `TileService` Quick Settings tile |
-| OCR | ML Kit Text Recognition (bundled, Latin) |
-| Networking | OkHttp 4.12 (HTTP/2 keep-alive pool) + hand-rolled SSE parsing |
-| TTS | Android `TextToSpeech`, Gemini `generateContent` AUDIO, Edge neural TTS (WebSocket + SSML) |
-| Storage | Jetpack DataStore (prefs) + Android Keystore (API keys) |
-| Min / Target SDK | 31 (Android 12) / 35, `arm64-v8a` only |
+| 🚀 **Zero-latency** | Pen-up → first answer line target **~0.7–1.5 s** (p90 ≤ 2.2 s). Follow-up questions ≤ 0.9 s first token (text-only). |
+| 🔒 **RAM-only privacy** | No `MediaProjection` prompt, no storage permission, no disk writes — captures are `fill(0)` + `recycle()`d. API keys in Android Keystore AES/GCM. |
+| 📚 **Subject modules** | `M` Math · `İ` English/YDS · `F` Science · `S` Verbal · `O` Auto — badge tap cycles; each module tunes prompt + capture pipeline. |
+| 🧩 **Hybrid OCR ↔ vision** | ML Kit OCR for text modules (fast), RAM JPEG q75–80 ≤1024 px for formulas/figures/handwriting. Heuristic fallback when OCR output looks bad. |
+| 🗂️ **Hold Context** | Capture a passage *without* sending it — attached as context to your next question. |
+| 🗣️ **Three TTS engines** | On-device (instant) · Gemini cloud (natural) · Edge neural (keyless, unofficial). Auto-fallback to device voice on failure. |
+| 💬 **Follow-ups** | Tap any answer line → *"Explain this step"*, or quick chips: *simpler, another way, why not this option, similar example*. Optional "include image" reuses RAM JPEG. |
+| 🧹 **Clean output** | Plain Unicode text — no LaTeX, no markdown tables — sized for direct paste into Samsung Notes. |
 
-## Project structure
+## 🛠️ Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Language | **Kotlin** (single `app` module) | zero bridge, lowest latency/RAM |
+| Overlay UI | Classic `View`/`Canvas` + **Jetpack Compose** | 120 Hz S Pen smoothness where it matters |
+| Capture | `AccessibilityService.takeScreenshot()` | permission-free, instant |
+| Toggle | `TileService` Quick Settings tile | one tap from the shade |
+| OCR | ML Kit Text Recognition (bundled) | offline, 50–150 ms |
+| Networking | OkHttp 4.12 + SSE | warm HTTP/2 pool, `Call.cancel()` |
+| TTS | `TextToSpeech` · Gemini AUDIO · Edge WSS+SSML | abstraction via `TtsEngine` |
+| Storage | DataStore + Keystore | prefs + encrypted keys, no DB |
+
+## 📁 Project structure
 
 ```text
 app/src/main/java/com/kalemleciz/
-├── service/
-│   ├── StudyAccessibilityService.kt   # takeScreenshot, foreground package tracking
-│   ├── FloatingControlTileService.kt  # Quick Settings tile
-│   └── OverlayController.kt           # orchestrates button, selection, card, requests, TTS
-├── capture/
-│   ├── RamCapturePipeline.kt          # crop → resize → JPEG → wipe (RAM only)
-│   ├── OnDeviceOcrEngine.kt           # ML Kit wrapper + heuristic quality gate
-│   └── CoordinateMapper.kt            # overlay coords → bitmap coords
-├── overlay/
-│   ├── FloatingAskButton.kt           # draggable edge-snapping button + subject badge
-│   ├── DimSelectionOverlay.kt         # live-dimmed rectangle selection (S Pen aware)
-│   ├── AnswerFloatingCard.kt          # Compose card: lines, follow-up drawer, telemetry
-│   ├── OverlayLifecycleOwner.kt       # LifecycleOwner trio for WindowManager views
-│   └── OverlayViewTreeAttacher.java   # ViewTree* attach (Java: Kotlin marks them internal)
-├── ai/
-│   ├── AiProvider.kt                  # provider-agnostic streaming contract
-│   ├── GeminiProvider.kt / ClaudeProvider.kt   # SSE adapters
-│   ├── PromptRegistry.kt              # CORE + per-module prompts + follow-up prompt
-│   └── SubjectModule.kt               # module enum + OCR/JPEG parameters
-├── tts/
-│   ├── TtsEngine.kt                   # engine abstraction
-│   ├── WarmTtsEngine.kt               # on-device TTS, line queue, pause/resume
-│   ├── GeminiTtsEngine.kt             # cloud TTS, parallel synth + ordered playback
-│   ├── EdgeTtsEngine.kt + EdgeDrm.kt  # Edge neural TTS + Sec-MS-GEC v2 token
-│   ├── LineSequencer.kt               # ordered playback despite out-of-order synthesis
-│   ├── SymbolNormalizer.kt            # screen Unicode → spoken Turkish
-│   └── TtsLineFilter.kt               # which lines are read aloud
-└── settings/
-    ├── AppPreferences.kt              # DataStore snapshot/settings
-    ├── SecureKeyStore.kt              # Keystore AES/GCM API key storage
-    └── SettingsActivity.kt            # permissions guide, provider/model, TTS engine
+├── service/    StudyAccessibilityService · FloatingControlTileService · OverlayController
+├── capture/    RamCapturePipeline · OnDeviceOcrEngine · CoordinateMapper
+├── overlay/    FloatingAskButton · DimSelectionOverlay · AnswerFloatingCard
+│               OverlayLifecycleOwner · OverlayViewTreeAttacher.java
+├── ai/         AiProvider · GeminiProvider · ClaudeProvider · PromptRegistry · SubjectModule
+├── tts/        TtsEngine · WarmTtsEngine · GeminiTtsEngine · EdgeTtsEngine · EdgeDrm
+│               LineSequencer · SymbolNormalizer · TtsLineFilter
+└── settings/   AppPreferences · SecureKeyStore · SettingsActivity
 
-app/src/test/                          # JUnit: EdgeDrm vectors, LineSequencer, filters
-reference/                             # edge-tts Python reference + DRM test vectors
+app/src/test/   JUnit — EdgeDrm token vectors, LineSequencer, TTS filters
+reference/      edge-tts Python reference + DRM test vectors
 ```
 
-## Requirements & permissions
-
-- Android 12+ (API 31), arm64 device (developed on Galaxy Tab S9 + S Pen).
-- **Accessibility service** — required for `takeScreenshot()` capture.
-- **Display over other apps** — required for overlays.
-- **Battery optimization exemption** — recommended for stable background service.
-- No storage/media permissions are requested by design.
-
-## Build
+## 🔧 Build & run
 
 ```bash
-export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"   # Windows; adjust for your SDK path
-./gradlew :app:assembleDebug        # APK: app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
-./gradlew :app:testDebugUnitTest    # unit tests (incl. EdgeDrm token vectors)
+# set ANDROID_HOME to your Android SDK path first, e.g.:
+#   export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"   (Windows)
+./gradlew :app:assembleDebug                  # app-arm64-v8a-debug.apk
+./gradlew :app:testDebugUnitTest              # unit tests (incl. EdgeDrm vectors)
 ```
 
-## Configuration
+**Requirements:** Android 12+ (API 31), arm64. Grant **Accessibility Service**,
+**Display over other apps**, and (recommended) **battery-optimization exemption**
+— all guided inside the app's Settings screen.
 
-- **AI providers**: enter a Gemini or Claude API key in the app's Settings screen,
-  or pre-seed via `secrets.properties` (git-ignored, never committed):
-  ```properties
-  geminiApiKey=...
-  claudeApiKey=...
-  ```
-- **TTS engine**: Settings → choose Device / Gemini / Edge. Edge requires no key;
-  if the unofficial endpoint fails or rate-limits, the engine falls back to device
-  voice automatically (60 s cooldown).
+## 🔑 Configuration
 
-## Notes & caveats
+| Setting | Where |
+|---|---|
+| Gemini / Claude API key | In-app Settings, or `secrets.properties` (git-ignored): `geminiApiKey=…` `claudeApiKey=…` |
+| AI provider & models | In-app Settings (defaults: `gemini-3.1-flash-lite` / `gemini-3.1-pro-preview`) |
+| TTS engine | In-app Settings: **Device** · **Gemini** · **Edge** (keyless) |
+| App filter | Show everywhere, or only selected apps (default: Samsung Notes) |
 
-- **Unofficial Edge TTS**: `EdgeDrm.kt` is a Kotlin port of the `edge-tts`
-  package's Sec-MS-GEC v2 token algorithm. Microsoft may change the protocol and
-  break it; unit tests against `reference/test_vectors.txt` catch drift early.
-  Use at your own discretion.
-- **Turkish-first product**: prompts instruct the model to answer in Turkish and
-  the TTS pipeline normalizes symbols to spoken Turkish. Adapting to other
-  languages means reworking `PromptRegistry`, `SymbolNormalizer`, `TtsLineFilter`
-  and the subject modules.
-- `OverlayViewTreeAttacher` is Java on purpose: the `ViewTree*` classes are
-  `internal` in Kotlin metadata (compiler blocks access) but public at bytecode
-  level, so Java can attach them.
+## ⚠️ Honest caveats
+
+- **Edge TTS is unofficial** — `EdgeDrm.kt` ports the `edge-tts` Sec-MS-GEC v2
+  token algorithm. Microsoft can change the protocol anytime; unit tests against
+  `reference/test_vectors.txt` catch drift. Device-voice fallback keeps the app usable.
+- **Turkish-first product** — prompts, UI strings and TTS normalization target
+  Turkish (ALES/KPSS/YDS-style exams). Other languages need rework of
+  `PromptRegistry`, `SymbolNormalizer`, `TtsLineFilter` and subject modules.
+- `OverlayViewTreeAttacher` is Java **on purpose**: `ViewTree*` classes are
+  `internal` in Kotlin metadata but public at bytecode level.
+- Personal, single-user project — built for one Galaxy Tab S9 + S Pen workflow.
+
+---
+
+<div align="center">
+<sub>Built with Kotlin · Jetpack Compose · OkHttp · ML Kit · Android Keystore</sub>
+</div>
