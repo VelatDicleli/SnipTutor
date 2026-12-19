@@ -13,3 +13,6 @@ app/build/
 *.iml
 .idea/
 .cxx/
+
+# --- Local AI agent notes ---
+AGENTS.md
