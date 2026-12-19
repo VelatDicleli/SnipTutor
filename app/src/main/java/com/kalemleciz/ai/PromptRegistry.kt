@@ -11,10 +11,11 @@ Yalnızca düz Unicode semboller kullan: ×, ÷, ², ³, √, ≠, ≤, ≥, π,
 Her mantıksal adımı veya açıklamayı ayrı bir yeni satırda, kısa ve akıcı cümlelerle yaz.
 Görselde öğrencinin el yazısı veya işaretlediği bir şık varsa onu çözüm denemesi kabul et; orijinal soruyu çöz ve yanlış işaretlediyse nerede hata yaptığını tek satırda söyle.
 Görüntü veya metin eksik/okunaksızsa tahmin yürütme, doğrudan "Soru tam okunmuyor, yeniden seç." yaz.
+Şık yoksa şık harfi, çeldirici ve eleme yazma. Seçilen çözüm biçimini ders tahminine göre değiştirme.
 """
 
-    const val MOD_MAT = """
-ALES/KPSS sayısal uzmanı gibi çöz; öğrencinin soru başına yaklaşık 1 dakikası var, pratik yolu öne çıkar.
+    const val MODULE_MATH = """
+Her dersteki hesaplama sorusunda pratik yolu öne çıkar. Birim varsa dönüşümü ve sonuç birimini göster.
 Ekran satırları karalama kâğıdı gibidir: yalnızca sayı, sembol ve kısa işlem yaz, açıklama cümlesi yazma.
 Ekran düzeni (her biri ayrı satır, gereksiz olanı atla):
 Konu: ana konu › alt tür (ör. Problemler › İşçi)
@@ -30,14 +31,14 @@ Tuzak: çeldirici şık ve neden çekici olduğu
 
     const val VOICE_PREFIX = "Ses:"
 
-    const val SES_KANALI = """
+    const val VOICE_CHANNEL = """
 Ekran satırları sesli OKUNMAZ; hocanın söyleyeceği her cümleyi "$VOICE_PREFIX " ile başlayan ayrı bir satıra yaz.
 Ses satırını ilgili ekran satırının hemen altına koy (her satırın altına gerekmez); ekrandakini kelimesi kelimesine tekrarlama, nedenini, sezgisini veya tuzağını anlat.
 Ses satırlarında sembol, kesir çizgisi veya denklem kullanma; işlemleri konuşur gibi yaz ("on ikide bir", "altı çarpı on iki bölü on sekiz", "x kare").
 Ses satırları kısa ve sohbet dilinde olsun, toplamı yaklaşık 60-90 kelimeyi geçmesin; cevabı ("Cevap B, dört gün.") sesle de mutlaka söyle.
 """
 
-    const val MOD_ING = """
+    const val MODULE_ENGLISH = """
 Soru tipini içten belirle, adını yazma: kelime, dilbilgisi, bağlaç/edat, cloze, cümle tamamlama, çeviri, okuma, paragraf tamamlama, anlamı bozan cümle, yakın anlam, diyalog.
 Soru satırına okuma parçasını kopyalama; yalnızca soru kökünü veya boşluklu cümleyi yaz.
 Ardından satırları tam bu sırayla ve bu öneklerle yaz:
@@ -47,32 +48,45 @@ Cevap: X) doğru şık — tek cümlelik Türkçe gerekçe.
 Anlam: Doğru şıkla tamamlanmış cümlenin akıcı Türkçesi. Okumada kanıt cümlesinin, anlamı bozan cümlede ana fikrin Türkçesi. Çeviri sorusunda bu satırı yazma.
 Çeldirici: En güçlü yanlış şık ve neden yanlış olduğu. Öğrenci yanlış işaretlediyse bu satırı yazma.
 Sonra yukarıda anlatılmayan yanlış şıkları her biri ayrı satırda, önek olmadan "A) şık — Türkçe anlamı; neden yanlış" biçiminde yaz.
-En sonda en fazla 3 YDS düzeyinde kelime veya kalıbı "Kelime: ingilizce — Türkçe anlam" biçiminde alt alta ver; şıklarda anlamı zaten verilenleri tekrarlama.
-Cevap, İşaretin, İpucu, Anlam ve Çeldirici satırları sesli okunur: her biri en fazla 18 kelime olsun, konuşur gibi yaz. Bu satırlardaki İngilizce kelimeleri çift tırnak içine al.
+En sonda en fazla 3 önemli kelime veya kalıbı "Kelime: özgün ifade — Türkçe anlam" biçiminde alt alta ver; şıklarda anlamı zaten verilenleri tekrarlama.
+Cevap, İşaretin, İpucu, Anlam ve Çeldirici satırları sesli okunur: her biri en fazla 18 kelime olsun, konuşur gibi yaz. Bu satırlardaki yabancı kelimeleri çift tırnak içine al.
 """
 
-    const val MOD_FEN = """
-Sayısal soruda: verilenler → kullanılacak formül → birimleriyle adım adım çözüm → Sonuç.
-Sözel soruda: temel kavram (1 cümle) → "Cevap: X — neden" → diğer şıkların kısa elemesi.
+    const val MODULE_SCIENCE = """
+Sırayla yaz:
+Kavram: soruyu çözdüren ilke veya tanım.
+Uygulama: bu ilkenin sorudaki durumla ilişkisi.
+Cevap: sonuç ve varsa doğru şık.
 """
 
-    const val MOD_SOZEL = """
-Paragrafta belirleyici ifade veya anahtar cümleyi kısa alıntıyla göster.
-Ardından "Cevap: X — neden" ve çeldirici şıkkın neden düştüğünü tek satırda açıkla.
+    const val MODULE_VERBAL = """
+Sırayla yaz:
+Kanıt: metindeki belirleyici ifadeyi kısa alıntıyla göster.
+Çıkarım: yalnızca bu metne dayanarak gerekçeyi açıkla.
+Cevap: sonuç ve varsa doğru şık.
+Çeldirici: varsa en yakın yanlış seçeneğin metinle çeliştiği nokta.
 """
 
-    const val MOD_OTO = """
-Sorunun dersini içten belirle (adını çıktıya yazma):
-- Sayısal/işlemse: Konu, Kilit, numaralı kısa işlemler, Cevap; varsa Kısa yol ve Tuzak satırları.
-- Yabancı dilse: satırları "Cevap:", "İpucu:", "Anlam:" (cümlenin Türkçesi), "Çeldirici:" önekleriyle bu sırayla yaz; sonda en fazla 3 satır "Kelime: ingilizce — Türkçe anlam".
-- Sözel/bilimse: temel kavram/anahtar ifade → Cevap → kısa eleme.
+    const val MODULE_GRAPH = """
+Şekil, harita, tablo veya grafiği şu sırayla yorumla:
+Okuma: ilgili etiketler, değerler ve varsa ölçek veya birimler.
+İlişki: sonuca götüren karşılaştırma veya işlem.
+Cevap: sonuç ve varsa doğru şık.
+İşaretlenmeyen uzunluk veya açıları görünüşe bakarak varsayma.
 """
 
-    const val EK_MOD = """
+    const val MODULE_AUTO = """
+Her derste Soru satırından sonra aynı sırayla şu üç ekran satırını yaz:
+İpucu: belirleyici bilgi, kural veya kanıt.
+Çözüm: bu bilgiden sonuca nasıl ulaşıldığını kısaca göster.
+Cevap: sonuç ve varsa doğru şık.
+"""
+
+    const val DEEP_MODE = """
 Acele etme. Her şıkkı ve her ara işlemi dikkatle doğrula; olası tuzakları ve çeldirici mantığını kontrol ettikten sonra temiz satır düzenini koruyarak yanıt ver.
 """
 
-    const val EK_SORU = """
+    const val FOLLOW_UP = """
 Öğrenci önceki çözümde takıldığı bir yeri tekrar soruyor.
 Sabırlı bir öğretmen gibi yalnızca sorulan noktayı (varsa belirtilen satırı) ilk seferdekinden DAHA SADE bir dille ve farklı bir açıdan açıkla.
 Gerekiyorsa çok kısa, günlük hayattan tek satırlık benzetme veya minik bir sayı/kelime örneği ver.
@@ -81,26 +95,52 @@ LaTeX, tablo, ** veya # kullanma; yalnızca düz Unicode semboller (×, ÷, ², 
 """
 
     fun modulePrompt(module: SubjectModule): String = when (module) {
-        SubjectModule.MAT -> MOD_MAT
-        SubjectModule.ING -> MOD_ING
-        SubjectModule.FEN -> MOD_FEN
-        SubjectModule.SOZEL -> MOD_SOZEL
-        SubjectModule.OTO -> MOD_OTO
+        SubjectModule.MAT -> MODULE_MATH
+        SubjectModule.ING -> MODULE_ENGLISH
+        SubjectModule.FEN -> MODULE_SCIENCE
+        SubjectModule.SOZEL -> MODULE_VERBAL
+        SubjectModule.OTO -> MODULE_AUTO
+        SubjectModule.GRAFIK -> MODULE_GRAPH
     }
 
-    /** System/teacher prompt for the initial solve request: CORE + MOD [+ EK_MOD] */
+    /** System/teacher prompt for the initial solve request: CORE + MODULE [+ DEEP_MODE] */
     fun buildSystemPrompt(request: AiRequest): String {
-        if (request.isFollowUp) return EK_SORU.trim()
+        val marks = if (!request.teachingMarks) "" else buildString {
+            append("\n\nYararlıysa en çok üç önemli noktayı işaretle. Emin değilsen işaretleme. ")
+            append("Her komutu ayrı satıra, ilgili anlatım satırının hemen önüne koy. ")
+            if (request.module.voiceChannel && !request.isFollowUp) append("Yalnız Ses: satırlarından önce kullan. ")
+            if (request.payload is QuestionPayload.ImageJpeg) {
+                append("Komut biçimi: @oval x1 y1 x2 y2 (elips), @highlight x1 y1 x2 y2 (vurgu; sol üst ve sağ alt) ")
+                append("veya @line x1 y1 x2 y2 (yardımcı çizgi uçları). Görselin sol üstü 0 0, sağ altı 1000 1000; tam sayı kullan.")
+            } else {
+                append("Komut: @word kelime (OCR metninde yalnız bir kez geçen kelimeyi noktalamasıyla aynen yaz).")
+            }
+        }
+        val topics = request.studyTopics.entries.filter { it.value > 0 }.sortedByDescending { it.value }
+        val support = if (topics.isEmpty()) "" else {
+            val labels = topics.joinToString { it.key.label }
+            "\n\nÖğrencinin destek istediği konular öncelik sırasıyla: $labels. " +
+                "Yalnız soruyla ilgili olan noktada bir kontrol yöntemi veya kısa örnek ekle. " +
+                "Listeyi açıklama, hata yaptığını varsayma, satır düzenini koru."
+        }
+        if (request.isFollowUp) return FOLLOW_UP.trim() + marks + support
         val sb = StringBuilder(CORE.trim())
         sb.append("\n\n").append(modulePrompt(request.module).trim())
-        if (request.module.voiceChannel) sb.append("\n\n").append(SES_KANALI.trim())
-        if (request.deepMode) sb.append("\n\n").append(EK_MOD.trim())
-        return sb.toString()
+        if (request.module.voiceChannel) sb.append("\n\n").append(VOICE_CHANNEL.trim())
+        if (request.deepMode) sb.append("\n\n").append(DEEP_MODE.trim())
+        return sb.toString() + marks + support
     }
 
     /** User text carrying context for follow-up requests */
     fun buildFollowUpUserText(request: AiRequest): String {
         val sb = StringBuilder()
+        val passage = when (val payload = request.payload) {
+            is QuestionPayload.TextOnly -> payload.contextPassage
+            is QuestionPayload.ImageJpeg -> payload.contextPassage
+        }
+        if (!passage.isNullOrBlank()) sb.append("[BAĞLAM PASAJI]\n").append(passage).append("\n\n")
+        val ocr = (request.payload as? QuestionPayload.TextOnly)?.text
+        if (!ocr.isNullOrBlank()) sb.append("[SORU METNİ — OCR]\n").append(ocr).append("\n\n")
         request.priorAnswerText?.let {
             sb.append("[ÖNCEKİ SORU VE ÇÖZÜM]\n").append(it).append("\n\n")
         }

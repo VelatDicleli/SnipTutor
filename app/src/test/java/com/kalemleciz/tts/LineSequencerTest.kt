@@ -39,13 +39,13 @@ class LineSequencerTest {
         assertEquals("1", s.poll()?.clip)
 
         s.reset()
-        s.offer(inFlight, "eski cevap")
+        s.offer(inFlight, "old answer")
         assertNull(s.waitingSeq())
 
         val next = s.allocate()
-        s.offer(next, "yeni cevap")
+        s.offer(next, "new answer")
         val taken = s.poll()
-        assertEquals("yeni cevap", taken?.clip)
+        assertEquals("new answer", taken?.clip)
         assertEquals(s.epoch, taken?.epoch)
         assertNull(s.poll())
     }

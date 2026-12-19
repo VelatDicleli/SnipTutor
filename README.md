@@ -6,7 +6,11 @@
 
 An Android overlay tutor that lives **on top of your study app** — select any question
 with your S Pen and get a streamed, line-by-line, read-aloud explanation in a
-floating card. The screen is never frozen. Nothing is ever saved to disk.
+floating card. The screen is never frozen. Captures and answers stay in RAM in the app.
+
+- **Sesli sor** pauses narration and opens Android speech recognition. The recognizer may use the network. Recognized text is sent as a follow-up to the selected AI provider; cancel to resume.
+- **Sorunun üzerinde işaretle** shows temporary marks on the original selection, timed to voice playback when enabled. Marks do not track scrolling or edit the underlying document.
+- **Öğrenci hafızası** is off by default. Enable it in settings and choose **Zorlandım** on a card to count a topic locally. Only ranked topic names are added to AI prompts. Disabling stops use; settings can remove individual topics or clear the list.
 
 ![Platform](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)
@@ -110,7 +114,7 @@ flowchart LR
 | Feature | Detail |
 |---|---|
 | 🚀 **Zero-latency** | Pen-up → first answer line target **~0.7–1.5 s** (p90 ≤ 2.2 s). Follow-up questions ≤ 0.9 s first token (text-only). |
-| 🔒 **RAM-only privacy** | No `MediaProjection` prompt, no storage permission, no disk writes — captures are `fill(0)` + `recycle()`d. API keys in Android Keystore AES/GCM. |
+| 🔒 **RAM-only captures** | No `MediaProjection` prompt or storage permission. Preferences and optional topic counts use DataStore. API keys in Android Keystore AES/GCM. |
 | 📚 **Subject modules** | `M` Math · `İ` English/YDS · `F` Science · `S` Verbal · `O` Auto — badge tap cycles; each module tunes prompt + capture pipeline. |
 | 🧩 **Hybrid OCR ↔ vision** | ML Kit OCR for text modules (fast), RAM JPEG q75–80 ≤1024 px for formulas/figures/handwriting. Heuristic fallback when OCR output looks bad. |
 | 🗂️ **Hold Context** | Capture a passage *without* sending it — attached as context to your next question. |

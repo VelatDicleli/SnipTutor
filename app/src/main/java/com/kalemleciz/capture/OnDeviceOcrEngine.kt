@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.kalemleciz.ai.TeachingMark
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -22,7 +23,8 @@ class OnDeviceOcrEngine {
         val text: String,
         val ocrMs: Long,
         val qualityBad: Boolean,
-        val badReasons: List<String>
+        val badReasons: List<String>,
+        val words: Map<String, TeachingMark>
     )
 
     suspend fun recognize(bitmap: Bitmap): OcrResult {
@@ -33,11 +35,21 @@ class OnDeviceOcrEngine {
         val text = visionText?.text?.trim().orEmpty()
         val reasons = evaluateQuality(text, bitmap)
 
+        val words = visionText?.textBlocks.orEmpty().flatMap { it.lines }.flatMap { it.elements }
+            .groupBy { it.text }.mapNotNull { (word, matches) ->
+                val box = matches.singleOrNull()?.boundingBox ?: return@mapNotNull null
+                if (box.isEmpty || box.left < 0 || box.top < 0 ||
+                    box.right > bitmap.width || box.bottom > bitmap.height) return@mapNotNull null
+                word to TeachingMark("@highlight", box.left * 1000 / bitmap.width,
+                    box.top * 1000 / bitmap.height, box.right * 1000 / bitmap.width,
+                    box.bottom * 1000 / bitmap.height)
+            }.toMap()
         return OcrResult(
             text = text,
             ocrMs = ms,
             qualityBad = reasons.size >= 2,
-            badReasons = reasons
+            badReasons = reasons,
+            words = words
         )
     }
 

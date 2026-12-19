@@ -69,14 +69,17 @@ class SecureKeyStore(context: Context) {
 
     private fun decrypt(encoded: String): String {
         val combined = Base64.decode(encoded, Base64.NO_WRAP)
-        val iv = combined.copyOfRange(0, 12)
-        val cipherBytes = combined.copyOfRange(12, combined.size)
+        require(combined.size > GCM_IV_LENGTH + GCM_TAG_BYTES) { "Invalid encrypted payload" }
+        val iv = combined.copyOfRange(0, GCM_IV_LENGTH)
+        val cipherBytes = combined.copyOfRange(GCM_IV_LENGTH, combined.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BYTES * 8, iv))
         return String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
     }
 
     companion object {
         private const val ALIAS = "kalemleciz_api_key"
+        private const val GCM_IV_LENGTH = 12
+        private const val GCM_TAG_BYTES = 16
     }
 }

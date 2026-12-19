@@ -39,17 +39,19 @@ class EdgeTtsEngine(
     @Volatile private var generation = 0
     /** If Edge is unreachable, device voice is used until this time, then Edge is retried. */
     @Volatile private var fallbackUntil = 0L
-    private val deviceFallback = lazy { WarmTtsEngine(context) }
+    @Volatile override var onPlaybackStart: ((Long) -> Unit)? = null
+    private val deviceFallback = lazy { WarmTtsEngine(context).also { it.onPlaybackStart = { id -> onPlaybackStart?.invoke(id) } } }
 
-    private val queue = LinkedBlockingQueue<Pair<Int, String>>()
+    private val queue = LinkedBlockingQueue<Pair<Int, SpeechLine>>()
+    @Volatile private var playingId = -1L
     private val sequencer = LineSequencer<Clip>()
     private val resultSignal = LinkedBlockingQueue<Unit>()
     @Volatile private var currentPlayer: MediaPlayer? = null
     @Volatile private var playbackDone: CountDownLatch? = null
 
     private sealed interface Clip {
-        class Mp3(val bytes: ByteArray) : Clip
-        class Device(val text: String) : Clip
+        class Mp3(val bytes: ByteArray, val id: Long) : Clip
+        class Device(val line: SpeechLine) : Clip
         object Silent : Clip
     }
 
@@ -73,26 +75,26 @@ class EdgeTtsEngine(
 
     private fun alive(gen: Int) = running && generation == gen
 
-    override fun speakLine(displayLine: String) {
+    override fun speakLine(displayLine: String, lineId: Long) {
         if (muted) return
         val ttsText = SymbolNormalizer.forTts(displayLine)
         if (ttsText.isBlank()) return
         warmUp()
-        queue.offer(sequencer.allocate() to ttsText)
+        queue.offer(sequencer.allocate() to SpeechLine(ttsText, lineId))
     }
 
     private fun synthLoop(gen: Int) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         while (alive(gen)) {
-            val (seq, text) = try { queue.poll(500, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null } ?: continue
+            val (seq, line) = try { queue.poll(500, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { null } ?: continue
             if (sequencer.isStale(seq)) continue
             val clip = when {
                 muted -> Clip.Silent
-                SystemClock.uptimeMillis() < fallbackUntil -> Clip.Device(text)
-                else -> synthesize(text)?.let { Clip.Mp3(it) } ?: run {
+                SystemClock.uptimeMillis() < fallbackUntil -> Clip.Device(line)
+                else -> synthesize(line.text)?.let { Clip.Mp3(it, line.id) } ?: run {
                     fallbackUntil = SystemClock.uptimeMillis() + FALLBACK_COOLDOWN_MS
                     Log.w(TAG, "Edge TTS unreachable: device voice for ${FALLBACK_COOLDOWN_MS / 1000}s")
-                    Clip.Device(text)
+                    Clip.Device(line)
                 }
             }
             sequencer.offer(seq, clip)
@@ -124,8 +126,10 @@ class EdgeTtsEngine(
             }
             if (muted || !alive(gen) || sequencer.epoch != taken.epoch) continue
             when (val clip = taken.clip) {
-                is Clip.Mp3 -> playBlocking(clip.bytes, taken.epoch, gen)
-                is Clip.Device -> deviceFallback.value.run { warmUp(); speakLine(clip.text) }
+                is Clip.Mp3 -> playBlocking(clip.bytes, taken.epoch, gen, clip.id)
+                is Clip.Device -> synchronized(this) {
+                    if (alive(gen) && sequencer.epoch == taken.epoch && !muted) deviceFallback.value.speakLine(clip.line.text, clip.line.id)
+                }
                 Clip.Silent -> Unit
             }
         }
@@ -164,7 +168,14 @@ class EdgeTtsEngine(
                 if (data.size < 2 + headerLen) return
                 val header = String(data, 2, headerLen, Charsets.UTF_8)
                 if (header.contains("Path:audio")) {
-                    audio.write(data, 2 + headerLen, data.size - 2 - headerLen)
+                    val payloadLen = data.size - 2 - headerLen
+                    if (audio.size() + payloadLen > MAX_AUDIO_BYTES) {
+                        failed.set(true)
+                        webSocket.close(1009, null)
+                        doneLatch.countDown()
+                        return
+                    }
+                    audio.write(data, 2 + headerLen, payloadLen)
                 }
                 if (header.contains("Path:turn.end")) {
                     webSocket.close(1000, null)
@@ -195,9 +206,10 @@ class EdgeTtsEngine(
 
         val ratePct = ((speed - 1.0f) * 100).toInt()
         val rateStr = if (ratePct >= 0) "+$ratePct%" else "$ratePct%"
-        val escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val escaped = escapeXml(text)
+        val safeVoice = escapeXml(voiceName)
         val ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='tr-TR'>" +
-            "<voice name='$voiceName'><prosody pitch='+0Hz' rate='$rateStr' volume='+0%'>$escaped</prosody></voice></speak>"
+            "<voice name='$safeVoice'><prosody pitch='+0Hz' rate='$rateStr' volume='+0%'>$escaped</prosody></voice></speak>"
         val reqId = UUID.randomUUID().toString().replace("-", "")
         val ssmlMsg = "X-RequestId:$reqId\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:$timestamp\r\nPath:ssml\r\n\r\n$ssml"
 
@@ -218,7 +230,7 @@ class EdgeTtsEngine(
      * the player from another thread; the epoch changes, the latch opens, and the player
      * is stopped here.
      */
-    private fun playBlocking(mp3: ByteArray, epoch: Int, gen: Int) {
+    private fun playBlocking(mp3: ByteArray, epoch: Int, gen: Int, lineId: Long) {
         val done = CountDownLatch(1)
         playbackDone = done
         var player: MediaPlayer? = null
@@ -242,8 +254,13 @@ class EdgeTtsEngine(
                 true
             }
             player.prepare()
+            if (!alive(gen) || sequencer.epoch != epoch || muted) return
+            playingId = lineId
             currentPlayer = player
-            if (!isPaused) player.start()
+            if (!isPaused) {
+                player.start()
+                onPlaybackStart?.invoke(lineId)
+            }
             // wait for duration + margin; paused time does not count
             val durationMs = player.duration
             val limitMs = (if (durationMs > 0) durationMs.toLong() else 60_000L) + 3_000L
@@ -277,7 +294,7 @@ class EdgeTtsEngine(
 
     override fun resume() {
         isPaused = false
-        runCatching { currentPlayer?.start() }
+        runCatching { currentPlayer?.let { it.start(); onPlaybackStart?.invoke(playingId) } }
         if (deviceFallback.isInitialized()) deviceFallback.value.resume()
     }
 
@@ -295,7 +312,7 @@ class EdgeTtsEngine(
         return speed
     }
 
-    override fun stopAll() {
+    @Synchronized override fun stopAll() {
         // advance the sequence first: late results from old lines are never played
         sequencer.reset()
         queue.clear()
@@ -319,5 +336,20 @@ class EdgeTtsEngine(
         private const val FALLBACK_COOLDOWN_MS = 60_000L
         /** longer than connect 8s + synthesis 15s upper bound */
         private const val MAX_WAIT_MS = 30_000L
+        private const val MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+        internal fun escapeXml(input: String): String = buildString(input.length + 16) {
+            for (ch in input) {
+                when {
+                    ch == '&' -> append("&amp;")
+                    ch == '<' -> append("&lt;")
+                    ch == '>' -> append("&gt;")
+                    ch == '"' -> append("&quot;")
+                    ch == '\'' -> append("&apos;")
+                    ch.code < 0x20 && ch != '\t' && ch != '\n' && ch != '\r' -> Unit
+                    else -> append(ch)
+                }
+            }
+        }
     }
 }
