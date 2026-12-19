@@ -6,11 +6,12 @@ package com.kalemleciz.tts
  * GeminiTtsEngine (cloud, natural voice, ~1.5-3.5s synthesis per line).
  */
 interface TtsEngine {
+    var onPlaybackStart: ((Long) -> Unit)?
     val muted: Boolean
     val isPaused: Boolean
 
     fun warmUp()
-    fun speakLine(displayLine: String)
+    fun speakLine(displayLine: String, lineId: Long)
     fun pause()
     fun resume()
     fun setMuted(value: Boolean)
@@ -18,3 +19,5 @@ interface TtsEngine {
     fun stopAll()
     fun shutdown()
 }
+
+internal data class SpeechLine(val text: String, val id: Long)

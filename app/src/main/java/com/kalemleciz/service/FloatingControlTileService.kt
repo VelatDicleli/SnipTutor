@@ -1,5 +1,6 @@
 package com.kalemleciz.service
 
+import android.annotation.SuppressLint
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
@@ -14,6 +15,7 @@ class FloatingControlTileService : TileService() {
         updateTile()
     }
 
+    @SuppressLint("StartActivityAndCollapseDeprecated") // Intent overload is required below API 34.
     override fun onClick() {
         super.onClick()
         val service = StudyAccessibilityService.instance
@@ -43,8 +45,8 @@ class FloatingControlTileService : TileService() {
         val tile = qsTile ?: return
         val service = StudyAccessibilityService.instance
         tile.state = when {
-            service == null -> Tile.STATE_UNAVAILABLE
-            else -> Tile.STATE_INACTIVE // active/inactive distinction kept simple; tap toggles
+            service?.controller?.userWantsButton == true -> Tile.STATE_ACTIVE
+            else -> Tile.STATE_INACTIVE
         }
         tile.updateTile()
     }

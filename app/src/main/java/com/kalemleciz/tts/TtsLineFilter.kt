@@ -16,10 +16,10 @@ object TtsLineFilter {
     fun spokenText(text: String): String =
         if (isVoice(text)) text.trimStart().removePrefix(PromptRegistry.VOICE_PREFIX).trim() else text
 
-    fun isSpoken(text: String, module: SubjectModule, isHocaNotu: Boolean, voiceOnly: Boolean = false): Boolean {
+    fun isSpoken(text: String, module: SubjectModule, isTeacherNote: Boolean, voiceOnly: Boolean = false): Boolean {
         val t = text.trimStart()
         if (t.isEmpty() || t.startsWith("Soru:", ignoreCase = true)) return false
-        if (isHocaNotu || isVoice(t)) return true
+        if (isTeacherNote || isVoice(t)) return true
         if (voiceOnly) return false
         if (t.startsWith("Kelime:", ignoreCase = true)) return false
         return !(module == SubjectModule.ING && optionLine.containsMatchIn(t))

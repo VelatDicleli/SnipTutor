@@ -23,10 +23,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,53 +41,127 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kalemleciz.ai.StudyTopic
+import com.kalemleciz.ai.SubjectModule
 import com.kalemleciz.tts.TtsLineFilter
 import com.kalemleciz.ui.InkColors
 import com.kalemleciz.ui.InkMaterialTheme
 
 /** Live in-card state — updated by OverlayController, observed by Compose. */
 class AnswerCardState {
+    var memoryEnabled by mutableStateOf(false)
+    private var command: String? = null
+    private var leadingSpace = ""
+    private var pendingMark: String? = null
     val lines = mutableStateListOf<CardLine>()
     var streaming by mutableStateOf(false)
     var followUpStreaming by mutableStateOf(false)
     var telemetryText by mutableStateOf("")
-    var moduleBadge by mutableStateOf("O")
+    var module by mutableStateOf(SubjectModule.OTO)
     var errorText by mutableStateOf<String?>(null)
     var imageModeUsed by mutableStateOf("")     // "OCR" | "JPEG" | ""
     var hasImageInRam by mutableStateOf(false)
     var ttsSpeedLabel by mutableStateOf("1.0x")
     var ttsMuted by mutableStateOf(false)
     var ttsPaused by mutableStateOf(false)
+    var activeSpokenLineId by mutableStateOf(-1L)
     var feedbackText by mutableStateOf<String?>(null)
     var selectedLineId by mutableStateOf(-1L)
     var followUpOpen by mutableStateOf(false)
     var includeImageInFollowUp by mutableStateOf(false)
     var contextHoldActive by mutableStateOf(false)
+    var contextOnlyMode by mutableStateOf(false)
+    var contextCharCount by mutableStateOf(0)
+    var minimized by mutableStateOf(false)
+    private var nextLineId = 0L
+
+    fun addLine(text: String, note: Boolean, complete: Boolean = true): CardLine {
+        val line = CardLine(++nextLineId, note)
+        line.text = text
+        line.complete = complete
+        lines.add(line)
+        return line
+    }
+
+    private fun unfinished() = lines.lastOrNull()?.takeUnless { it.complete }
+
+    fun appendDelta(delta: String, onComplete: (CardLine) -> Unit) {
+        var start = 0
+        while (start < delta.length) {
+            val end = delta.indexOf('\n', start).let { if (it < 0) delta.length else it }
+            if (end > start) {
+                val chunk = leadingSpace + delta.substring(start, end)
+                leadingSpace = ""
+                if (command == null && unfinished() == null && chunk.isBlank()) {
+                    leadingSpace = chunk.take(32)
+                } else if (command != null || (unfinished() == null && chunk.trimStart().startsWith("@"))) {
+                    command = (command.orEmpty() + chunk).take(100)
+                } else {
+                    val line = unfinished() ?: addLine("", followUpStreaming, complete = false)
+                    line.text += chunk
+                }
+            }
+            if (end < delta.length) finishLine(onComplete)
+            start = end + 1
+        }
+    }
+
+    fun finishLine(onComplete: (CardLine) -> Unit = {}) {
+        leadingSpace = ""
+        command?.let {
+            pendingMark = it.trim()
+            command = null
+            return
+        }
+        val line = unfinished() ?: return
+        line.mark = pendingMark
+        pendingMark = null
+        line.complete = true
+        onComplete(line)
+    }
 
     fun reset() {
+        clearCommands()
         lines.clear()
         streaming = false
         followUpStreaming = false
         telemetryText = ""
+        hasImageInRam = false
+        imageModeUsed = ""
         errorText = null
         feedbackText = null
         ttsPaused = false
+        activeSpokenLineId = -1L
         selectedLineId = -1L
         followUpOpen = false
         includeImageInFollowUp = false
+        contextOnlyMode = false
+        contextCharCount = 0
+        minimized = false
+    }
+
+    fun clearCommands() {
+        leadingSpace = ""
+        command = null
+        pendingMark = null
     }
 }
 
-class CardLine(val id: Long, val isHocaNotu: Boolean) {
+class CardLine(val id: Long, val isTeacherNote: Boolean) {
+    var mark: String? = null
     var text by mutableStateOf("")
     var complete by mutableStateOf(false)
     val isVoice: Boolean get() = TtsLineFilter.isVoice(text)
@@ -95,15 +169,17 @@ class CardLine(val id: Long, val isHocaNotu: Boolean) {
 
 /** All actions going from the card to OverlayController. */
 interface CardActions {
+    fun onRememberDifficulty(topic: StudyTopic)
+    fun onVoiceQuestion()
     fun onCancel()
     fun onClose()
     fun onCopyAll()
     fun onCopySolution()
-    fun onCopyHocaNotes()
+    fun onCopyTeacherNotes()
     fun onCopyLine(line: CardLine)
     fun onLineExpand(line: CardLine)
     fun onDeepSolve()
-    fun onReSolveWithModule()
+    fun onReSolveWithModule(module: SubjectModule)
     fun onFollowUpSend(question: String, includeImage: Boolean)
     fun onQuickChip(chip: String)
     fun onTtsPauseResume()
@@ -111,15 +187,27 @@ interface CardActions {
     fun onTtsMuteToggle()
     fun onTtsSpeedCycle()
     fun onClearContext()
+    fun onSelectQuestionNow()
     fun onOpenSettings()
+    fun onFollowUpFocusChanged(focused: Boolean)
+    fun onMinimizedChanged(minimized: Boolean)
     fun onDrag(dx: Float, dy: Float)
 }
 
 @Composable
 fun AnswerFloatingCardContent(state: AnswerCardState, actions: CardActions) {
+    LaunchedEffect(state.followUpOpen, state.minimized) {
+        actions.onFollowUpFocusChanged(state.followUpOpen && !state.minimized)
+    }
+
     InkMaterialTheme {
+        if (state.minimized) {
+            MinimizedCardPill(state, actions)
+            return@InkMaterialTheme
+        }
+
         Surface(
-            color = InkColors.Surface.copy(alpha = 0.97f),
+            color = InkColors.Surface,
             shape = RoundedCornerShape(22.dp),
             tonalElevation = 8.dp,
             shadowElevation = 16.dp,
@@ -188,28 +276,137 @@ fun AnswerFloatingCardContent(state: AnswerCardState, actions: CardActions) {
                     )
                 }
 
-                if (state.contextHoldActive) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .background(InkColors.SurfaceRaised.copy(alpha = 0.72f), RoundedCornerShape(11.dp))
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            "Bağlam kayıtlı — sonraki sorulara ekleniyor",
-                            color = InkColors.TextSecondary,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SmallChip("Bağlamı sil") { actions.onClearContext() }
+                if (state.contextOnlyMode) {
+                    ContextSavedView(state, actions)
+                } else {
+                    if (state.contextHoldActive) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 3.dp)
+                                .background(InkColors.SurfaceRaised.copy(alpha = 0.72f), RoundedCornerShape(11.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                "Bağlam aktif · bu soruya eklendi",
+                                color = InkColors.TextSecondary,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            SmallChip("Bağlamı sil") { actions.onClearContext() }
+                        }
                     }
-                }
 
-                AnswerLines(state, actions)
-                ActionDock(state, actions)
-                FollowUpSection(state, actions)
+                    AnswerLines(state, actions)
+                    ActionDock(state, actions)
+                    FollowUpSection(state, actions)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimizedCardPill(state: AnswerCardState, actions: CardActions) {
+    val statusLabel = when {
+        state.streaming || state.followUpStreaming -> "Çözüyor…"
+        state.activeSpokenLineId > 0 && !state.ttsMuted && !state.ttsPaused -> "Anlatıyor…"
+        else -> "Çözüm hazır"
+    }
+    Surface(
+        color = InkColors.Surface,
+        shape = RoundedCornerShape(999.dp),
+        tonalElevation = 8.dp,
+        shadowElevation = 14.dp,
+        border = BorderStroke(1.dp, InkColors.Highlighter.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .padding(4.dp)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    actions.onDrag(dragAmount.x, dragAmount.y)
+                }
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .background(InkColors.Highlighter, CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    state.module.badge,
+                    color = InkColors.InkOnHighlighter,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                statusLabel,
+                color = InkColors.TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable {
+                    state.minimized = false
+                    actions.onMinimizedChanged(false)
+                }
+            )
+            Spacer(Modifier.width(8.dp))
+            if (state.lines.isNotEmpty() && !state.ttsMuted) {
+                TransportButton(if (state.ttsPaused) "Sürdür" else "Duraklat") {
+                    actions.onTtsPauseResume()
+                }
+                Spacer(Modifier.width(5.dp))
+            }
+            SmallChip("Aç", accent = true) {
+                state.minimized = false
+                actions.onMinimizedChanged(false)
+            }
+            Spacer(Modifier.width(5.dp))
+            HeaderCircleButton("✕", "Cevap kartını kapat") { actions.onClose() }
+        }
+    }
+}
+
+@Composable
+private fun ContextSavedView(state: AnswerCardState, actions: CardActions) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 4.dp)
+            .background(InkColors.SuccessSurface.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        Text(
+            "Okuma parçası kaydedildi (${state.contextCharCount} karakter)",
+            color = InkColors.Success,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            "Bağlam hafızada tutuluyor. Şimdi bu parçaya ait soruyu çerçeveleyerek çözümü başlat.",
+            color = InkColors.TextSecondary,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            SmallChip("Bağlamı sil") {
+                actions.onClearContext()
+                actions.onClose()
+            }
+            Spacer(Modifier.weight(1f))
+            SmallChip("Şimdi soruyu seç →", accent = true) {
+                actions.onSelectQuestionNow()
             }
         }
     }
@@ -242,57 +439,57 @@ private fun DraggableHeader(state: AnswerCardState, actions: CardActions) {
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
                 Text(
-                    state.moduleBadge,
+                    state.module.badge,
                     color = InkColors.InkOnHighlighter,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 13.sp
                 )
             }
             Spacer(Modifier.width(9.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    moduleNameForBadge(state.moduleBadge),
+                    state.module.displayName,
                     color = InkColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
-                if (state.imageModeUsed.isNotEmpty()) {
+                val metaParts = buildList {
+                    if (state.imageModeUsed.isNotEmpty()) add("${state.imageModeUsed} hattı")
+                    if (state.telemetryText.isNotEmpty()) add(compactTelemetry(state.telemetryText))
+                }
+                if (metaParts.isNotEmpty()) {
                     Text(
-                        "${state.imageModeUsed} hattı",
+                        metaParts.joinToString(" · "),
                         color = InkColors.TextMuted,
                         fontSize = 10.sp
                     )
                 }
             }
-            Spacer(Modifier.weight(1f))
-            if (state.telemetryText.isNotEmpty()) {
-                Text(
-                    compactTelemetry(state.telemetryText),
-                    color = InkColors.TextMuted,
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(end = 7.dp)
-                )
+            if (!state.contextOnlyMode && (state.lines.isNotEmpty() || state.streaming)) {
+                HeaderCircleButton("—", "Kartı küçült") {
+                    state.followUpOpen = false
+                    state.minimized = true
+                    actions.onMinimizedChanged(true)
+                }
+                Spacer(Modifier.width(6.dp))
             }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .semantics { contentDescription = "Cevap kartını kapat" }
-                    .background(InkColors.SurfaceRaised, CircleShape)
-                    .clickable { actions.onClose() }
-            ) {
-                Text("✕", color = InkColors.TextSecondary, fontSize = 15.sp)
-            }
+            HeaderCircleButton("✕", "Cevap kartını kapat") { actions.onClose() }
         }
     }
 }
 
-private fun moduleNameForBadge(badge: String): String = when (badge) {
-    "M" -> "Matematik"
-    "İ" -> "İngilizce"
-    "F" -> "Fen"
-    "S" -> "Sözel"
-    else -> "Oto mod"
+@Composable
+private fun HeaderCircleButton(symbol: String, description: String, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(36.dp)
+            .semantics { contentDescription = description }
+            .background(InkColors.SurfaceRaised, CircleShape)
+            .clickable { onClick() }
+    ) {
+        Text(symbol, color = InkColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 private fun compactTelemetry(text: String): String {
@@ -304,10 +501,11 @@ private fun compactTelemetry(text: String): String {
 private fun AnswerLines(state: AnswerCardState, actions: CardActions) {
     val configuration = LocalConfiguration.current
     val scroll = rememberScrollState()
-    val maxContentHeight = (configuration.screenHeightDp * 0.46f).dp
+    val maxHeightRatio = if (state.followUpOpen) 0.25f else 0.38f
+    val maxContentHeight = (configuration.screenHeightDp * maxHeightRatio).dp
 
-    LaunchedEffect(state.lines.size, state.streaming) {
-        if (state.streaming && state.lines.isNotEmpty()) {
+    LaunchedEffect(scroll.maxValue, state.streaming, state.followUpStreaming) {
+        if ((state.streaming || state.followUpStreaming) && state.lines.isNotEmpty()) {
             scroll.animateScrollTo(scroll.maxValue)
         }
     }
@@ -317,7 +515,7 @@ private fun AnswerLines(state: AnswerCardState, actions: CardActions) {
             .fillMaxWidth()
             .heightIn(max = maxContentHeight)
             .verticalScroll(scroll)
-            .padding(vertical = 7.dp)
+            .padding(vertical = 6.dp)
     ) {
         if (state.lines.isEmpty() && state.streaming) {
             Row(
@@ -332,13 +530,13 @@ private fun AnswerLines(state: AnswerCardState, actions: CardActions) {
                 Spacer(Modifier.width(9.dp))
                 Column {
                     Text(
-                        "Hoca soruyu okuyor…",
+                        "Hoca soruyu inceliyor…",
                         color = InkColors.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        "İlk satır geldiğinde ses de başlar",
+                        "İlk adım geldiğinde sesli anlatım başlar",
                         color = InkColors.TextMuted,
                         fontSize = 10.sp
                     )
@@ -349,17 +547,17 @@ private fun AnswerLines(state: AnswerCardState, actions: CardActions) {
         if (state.lines.isNotEmpty()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 5.dp, start = 2.dp)
+                modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
             ) {
                 Text(
-                    "Çözüm akışı",
+                    "Çözüm adımları",
                     color = InkColors.Highlighter,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "dokun: seç • uzun bas: kopyala",
+                    "satıra dokun: aç · basılı tut: kopyala",
                     color = InkColors.TextMuted,
                     fontSize = 10.sp
                 )
@@ -382,26 +580,60 @@ private fun AnswerLines(state: AnswerCardState, actions: CardActions) {
     }
 }
 
+private data class ParsedPrefix(
+    val tag: String,
+    val body: String,
+    val tagBg: Color,
+    val tagColor: Color,
+    val boldBody: Boolean = false
+)
+
+private fun parseDisplayPrefix(raw: String, isNote: Boolean): ParsedPrefix? {
+    if (isNote) return null
+    val colonIdx = raw.indexOf(':')
+    if (colonIdx <= 0 || colonIdx > 14) return null
+    val head = raw.substring(0, colonIdx).trim()
+    val rest = raw.substring(colonIdx + 1).trimStart()
+    if (rest.isEmpty()) return null
+    return when (head) {
+        "Cevap" -> ParsedPrefix(head, rest, InkColors.HighlighterSoft, InkColors.Highlighter, boldBody = true)
+        "İpucu", "Kilit", "Kısa yol", "Kavram", "Kanıt", "Okuma" ->
+            ParsedPrefix(head, rest, InkColors.Cyan.copy(alpha = 0.16f), InkColors.Cyan)
+        "Tuzak", "Çeldirici", "Eleme" ->
+            ParsedPrefix(head, rest, InkColors.ErrorSurface, InkColors.Error)
+        "İşaretin", "Anlam" ->
+            ParsedPrefix(head, rest, InkColors.SuccessSurface, InkColors.Success)
+        "Soru", "Konu", "Çözüm", "Uygulama", "Çıkarım", "İlişki", "Kelime" ->
+            ParsedPrefix(head, rest, InkColors.SurfaceRaised, InkColors.TextSecondary)
+        else -> null
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LineBlock(line: CardLine, state: AnswerCardState, actions: CardActions) {
     val selected = state.selectedLineId == line.id
-    val isAnswer = !line.isHocaNotu && line.text.startsWith("Cevap:")
+    val speaking = state.activeSpokenLineId == line.id && !state.ttsMuted
+    val parsed = parseDisplayPrefix(line.text, line.isTeacherNote)
+    val isAnswer = !line.isTeacherNote && line.text.startsWith("Cevap:")
     val shape = RoundedCornerShape(10.dp)
     val bg = when {
         selected -> InkColors.HighlighterSoft
-        line.isHocaNotu -> InkColors.SuccessSurface.copy(alpha = 0.82f)
+        speaking -> InkColors.Cyan.copy(alpha = 0.12f)
+        line.isTeacherNote -> InkColors.SuccessSurface.copy(alpha = 0.82f)
+        isAnswer -> InkColors.HighlighterSoft.copy(alpha = 0.14f)
         else -> Color.Transparent
     }
 
-    Column(modifier = Modifier.padding(vertical = 1.dp)) {
+    Column(modifier = Modifier.padding(vertical = 1.5.dp)) {
         Row(
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
                 .background(bg)
                 .combinedClickable(
-                    enabled = line.complete && !line.isHocaNotu,
+                    enabled = line.complete && !line.isTeacherNote,
                     onClick = {
                         state.selectedLineId = if (selected) -1L else line.id
                     },
@@ -411,34 +643,63 @@ private fun LineBlock(line: CardLine, state: AnswerCardState, actions: CardActio
                 )
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
-            if (!line.isHocaNotu) {
+            if (!line.isTeacherNote) {
                 Box(
                     modifier = Modifier
                         .padding(top = 5.dp, end = 7.dp)
-                        .width(3.dp)
+                        .width(if (speaking || selected) 4.dp else 3.dp)
                         .height(14.dp)
                         .background(
-                            if (selected) InkColors.Highlighter else InkColors.Outline,
+                            when {
+                                selected -> InkColors.Highlighter
+                                speaking -> InkColors.Cyan
+                                isAnswer -> InkColors.Highlighter.copy(alpha = 0.8f)
+                                else -> InkColors.Outline
+                            },
                             RoundedCornerShape(2.dp)
                         )
                 )
             }
-            Text(
-                text = line.text,
-                color = when {
-                    line.isHocaNotu -> InkColors.Success
-                    isAnswer -> InkColors.Highlighter
-                    else -> InkColors.TextPrimary
-                },
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                fontWeight = when {
-                    isAnswer -> FontWeight.Bold
-                    line.isHocaNotu -> FontWeight.Medium
-                    else -> FontWeight.Normal
-                },
-                modifier = Modifier.weight(1f)
-            )
+            if (parsed != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 2.dp, end = 7.dp)
+                        .background(parsed.tagBg, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = parsed.tag,
+                        color = parsed.tagColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    text = parsed.body,
+                    color = if (isAnswer) InkColors.Highlighter else InkColors.TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = if (parsed.boldBody) FontWeight.Bold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Text(
+                    text = line.text,
+                    color = when {
+                        line.isTeacherNote -> InkColors.Success
+                        isAnswer -> InkColors.Highlighter
+                        else -> InkColors.TextPrimary
+                    },
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    fontWeight = when {
+                        isAnswer -> FontWeight.Bold
+                        line.isTeacherNote -> FontWeight.Medium
+                        else -> FontWeight.Normal
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
         if (selected) {
             Row(modifier = Modifier.padding(start = 9.dp, top = 4.dp, bottom = 2.dp)) {
@@ -458,91 +719,145 @@ private fun LineBlock(line: CardLine, state: AnswerCardState, actions: CardActio
 
 @Composable
 private fun ActionDock(state: AnswerCardState, actions: CardActions) {
-    if (state.lines.isEmpty() && !state.streaming && !state.followUpStreaming) return
+    if (state.lines.isEmpty()) return
 
-    Row(
+    var openDrawer by remember { mutableStateOf<String?>(null) }
+    val busy = state.streaming || state.followUpStreaming
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(top = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        if (state.lines.isNotEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(InkColors.SurfaceSoft, RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 5.dp)
+        ) {
+            val speakingNow = state.activeSpokenLineId > 0 && !state.ttsMuted && !state.ttsPaused
+            Text(
+                text = when {
+                    state.ttsMuted -> "Sessiz"
+                    state.ttsPaused -> "Durakladı"
+                    speakingNow -> "Anlatıyor"
+                    else -> "Ses"
+                },
+                color = if (speakingNow) InkColors.Cyan else InkColors.TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
             TransportButton(if (state.ttsPaused) "Sürdür" else "Duraklat") { actions.onTtsPauseResume() }
             TransportButton("Baştan") { actions.onTtsReplay() }
             TransportButton(if (state.ttsMuted) "Ses aç" else "Sessiz") { actions.onTtsMuteToggle() }
             TransportButton(state.ttsSpeedLabel) { actions.onTtsSpeedCycle() }
         }
-        Spacer(Modifier.width(8.dp))
-        if (state.lines.isNotEmpty()) {
-            CopyMenu(state, actions)
-            MoreActionsMenu(state, actions)
-        }
-    }
-}
 
-@Composable
-private fun CopyMenu(state: AnswerCardState, actions: CardActions) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SmallChip("Kopyala", accent = true) { open = true }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier.background(InkColors.SurfaceRaised)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DropdownMenuItem(
-                text = { Text("Tümünü kopyala", color = InkColors.TextPrimary) },
-                onClick = {
-                    open = false
-                    actions.onCopyAll()
-                }
-            )
-            DropdownMenuItem(
-                text = { Text("Sadece çözüm", color = InkColors.TextPrimary) },
-                onClick = {
-                    open = false
-                    actions.onCopySolution()
-                }
-            )
-            if (state.lines.any { it.isHocaNotu }) {
-                DropdownMenuItem(
-                    text = { Text("Sadece hoca notu", color = InkColors.TextPrimary) },
-                    onClick = {
-                        open = false
-                        actions.onCopyHocaNotes()
-                    }
-                )
+            SmallChip("Sesli sor", accent = true) {
+                openDrawer = null
+                actions.onVoiceQuestion()
             }
-        }
-    }
-}
-
-@Composable
-private fun MoreActionsMenu(state: AnswerCardState, actions: CardActions) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SmallChip("⋮") { open = true }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier.background(InkColors.SurfaceRaised)
-        ) {
-            DropdownMenuItem(
-                text = { Text("Derin çöz", color = InkColors.TextPrimary) },
-                onClick = {
-                    open = false
+            if (!busy && state.hasImageInRam) {
+                SmallChip("Derin çöz") {
+                    openDrawer = null
                     actions.onDeepSolve()
                 }
-            )
-            DropdownMenuItem(
-                text = { Text("Başka dersle çöz", color = InkColors.TextPrimary) },
-                onClick = {
-                    open = false
-                    actions.onReSolveWithModule()
+            }
+            if (state.memoryEnabled) {
+                SmallChip(
+                    label = "Zorlandım",
+                    selected = openDrawer == "topic"
+                ) {
+                    openDrawer = if (openDrawer == "topic") null else "topic"
                 }
-            )
+            }
+            SmallChip(
+                label = "Kopyala",
+                selected = openDrawer == "copy"
+            ) {
+                openDrawer = if (openDrawer == "copy") null else "copy"
+            }
+            if (!busy && state.hasImageInRam) {
+                SmallChip(
+                    label = "Mod ▾",
+                    selected = openDrawer == "mode"
+                ) {
+                    openDrawer = if (openDrawer == "mode") null else "mode"
+                }
+            }
+        }
+
+        when (openDrawer) {
+            "copy" -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .padding(6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    SmallChip("Tümünü kopyala", accent = true) {
+                        openDrawer = null
+                        actions.onCopyAll()
+                    }
+                    SmallChip("Sadece çözüm") {
+                        openDrawer = null
+                        actions.onCopySolution()
+                    }
+                    if (state.lines.any { it.isTeacherNote }) {
+                        SmallChip("Sadece hoca notu") {
+                            openDrawer = null
+                            actions.onCopyTeacherNotes()
+                        }
+                    }
+                }
+            }
+            "mode" -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .padding(6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    SubjectModule.entries.filterNot { it == state.module }.forEach { module ->
+                        SmallChip("${module.badge} · ${module.shortName}") {
+                            openDrawer = null
+                            actions.onReSolveWithModule(module)
+                        }
+                    }
+                }
+            }
+            "topic" -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .padding(6.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    StudyTopic.entries.forEach { topic ->
+                        SmallChip(topic.label) {
+                            openDrawer = null
+                            actions.onRememberDifficulty(topic)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -551,10 +866,10 @@ private fun MoreActionsMenu(state: AnswerCardState, actions: CardActions) {
 private fun TransportButton(label: String, onClick: () -> Unit) {
     Surface(
         color = InkColors.SurfaceRaised,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         border = BorderStroke(1.dp, InkColors.Outline.copy(alpha = 0.65f)),
         modifier = Modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minHeight = 32.dp)
             .clickable { onClick() }
     ) {
         Text(
@@ -562,7 +877,7 @@ private fun TransportButton(label: String, onClick: () -> Unit) {
             color = InkColors.TextSecondary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
 }
@@ -576,7 +891,7 @@ private fun FollowUpSection(state: AnswerCardState, actions: CardActions) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 7.dp)
+                .padding(top = 6.dp)
                 .background(InkColors.SuccessSurface.copy(alpha = 0.55f), RoundedCornerShape(13.dp))
                 .padding(horizontal = 11.dp, vertical = 9.dp)
         ) {
@@ -601,16 +916,16 @@ private fun FollowUpSection(state: AnswerCardState, actions: CardActions) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 7.dp)
-                .clip(RoundedCornerShape(15.dp))
+                .padding(top = 6.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(InkColors.SurfaceRaised)
                 .clickable { state.followUpOpen = true }
-                .padding(horizontal = 11.dp, vertical = 9.dp)
+                .padding(horizontal = 11.dp, vertical = 8.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(25.dp)
+                    .size(24.dp)
                     .background(InkColors.HighlighterSoft, CircleShape)
             ) {
                 Text("?", color = InkColors.Highlighter, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -624,99 +939,168 @@ private fun FollowUpSection(state: AnswerCardState, actions: CardActions) {
                 modifier = Modifier.weight(1f)
             )
             Text(
-                "Aç",
+                "Yaz / Hızlı sor",
                 color = InkColors.Highlighter,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
         }
         return
     }
 
+    val fieldState = remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val submitFollowUp = {
+        val q = fieldState.value.trim()
+        if (q.isNotEmpty()) {
+            fieldState.value = ""
+            state.followUpOpen = false
+            actions.onFollowUpSend(q, state.includeImageInFollowUp)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 7.dp)
+            .padding(top = 6.dp)
             .background(InkColors.SurfaceSoft, RoundedCornerShape(15.dp))
             .padding(9.dp)
     ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
+        ) {
+            Text(
+                "Takip sorusu",
+                color = InkColors.Highlighter,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            if (state.hasImageInRam) {
+                SmallChip(
+                    if (state.includeImageInFollowUp) "Görsel eklendi ✓" else "+ Görseli ekle",
+                    selected = state.includeImageInFollowUp
+                ) {
+                    state.includeImageInFollowUp = !state.includeImageInFollowUp
+                }
+                Spacer(Modifier.width(5.dp))
+            }
+            SmallChip("Kapat") { state.followUpOpen = false }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            SmallChip("Daha basit anlat") { actions.onQuickChip("Daha basit anlat") }
-            if (state.moduleBadge == "İ") {
+            SmallChip("Daha basit anlat") {
+                state.followUpOpen = false
+                actions.onQuickChip("Daha basit anlat")
+            }
+            if (state.module == SubjectModule.ING) {
                 SmallChip("Cümleyi çevir") {
+                    state.followUpOpen = false
                     actions.onQuickChip("Soru cümlesini anlam parçalarına böl ve her parçanın Türkçe karşılığını ayrı satırda ver.")
                 }
                 SmallChip("Kalıbı açıkla") {
-                    actions.onQuickChip("İpucundaki dilbilgisi kalıbını veya bağlacı kısaca açıkla ve 1 kısa İngilizce örnek cümleyi Türkçesiyle ver.")
+                    state.followUpOpen = false
+                    actions.onQuickChip("İpucundaki dilbilgisi kalıbını veya bağlacı kısaca açıkla ve sorunun dilinde kısa bir örnek cümleyi Türkçesiyle ver.")
                 }
             } else {
-                SmallChip("Başka yolla çöz") { actions.onQuickChip("Başka yolla çöz") }
+                SmallChip("Başka yolla çöz") {
+                    state.followUpOpen = false
+                    actions.onQuickChip("Başka yolla çöz")
+                }
             }
-            SmallChip("Neden bu şık değil?") { actions.onQuickChip("Neden bu şık değil?") }
-            SmallChip("Benzer 1 örnek ver") { actions.onQuickChip("Benzer 1 örnek ver") }
+            SmallChip("Neden bu şık değil?") {
+                state.followUpOpen = false
+                actions.onQuickChip("Neden bu şık değil?")
+            }
+            SmallChip("Benzer 1 örnek ver") {
+                state.followUpOpen = false
+                actions.onQuickChip("Benzer 1 örnek ver")
+            }
         }
 
-        val fieldState = remember { mutableStateOf("") }
         OutlinedTextField(
             value = fieldState.value,
             onValueChange = { fieldState.value = it },
             placeholder = { Text("Takıldığın yeri yaz…", fontSize = 13.sp) },
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = InkColors.TextPrimary),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submitFollowUp() }),
+            trailingIcon = {
+                val canSend = fieldState.value.isNotBlank()
+                Surface(
+                    color = if (canSend) InkColors.Highlighter else InkColors.SurfaceRaised,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clickable(enabled = canSend) { submitFollowUp() }
+                ) {
+                    Text(
+                        "Gönder",
+                        color = if (canSend) InkColors.InkOnHighlighter else InkColors.TextMuted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            },
+            textStyle = TextStyle(fontSize = 13.sp, color = InkColors.TextPrimary),
             shape = RoundedCornerShape(13.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 7.dp)
+                .padding(top = 7.dp)
+                .focusRequester(focusRequester)
         )
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (state.hasImageInRam) {
-                SmallChip(
-                    if (state.includeImageInFollowUp) "Görsel eklenecek" else "Görseli de ekle",
-                    accent = state.includeImageInFollowUp
-                ) {
-                    state.includeImageInFollowUp = !state.includeImageInFollowUp
-                }
-                Spacer(Modifier.width(6.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            SmallChip("Vazgeç") { state.followUpOpen = false }
-            Spacer(Modifier.width(6.dp))
-            SmallChip("Gönder", accent = true) {
-                val q = fieldState.value.trim()
-                if (q.isNotEmpty()) {
-                    fieldState.value = ""
-                    state.followUpOpen = false
-                    actions.onFollowUpSend(q, state.includeImageInFollowUp)
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun SmallChip(label: String, accent: Boolean = false, onClick: () -> Unit) {
+private fun SmallChip(
+    label: String,
+    accent: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = when {
+        accent -> InkColors.Highlighter
+        selected -> InkColors.HighlighterSoft
+        else -> InkColors.SurfaceRaised
+    }
+    val border = when {
+        accent -> InkColors.Highlighter
+        selected -> InkColors.Highlighter.copy(alpha = 0.7f)
+        else -> InkColors.Outline.copy(alpha = 0.7f)
+    }
+    val fg = when {
+        accent -> InkColors.InkOnHighlighter
+        selected -> InkColors.Highlighter
+        else -> InkColors.TextSecondary
+    }
     Surface(
-        color = if (accent) InkColors.Highlighter else InkColors.SurfaceRaised,
+        color = bg,
         shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(
-            1.dp,
-            if (accent) InkColors.Highlighter else InkColors.Outline.copy(alpha = 0.7f)
-        ),
+        border = BorderStroke(1.dp, border),
         modifier = Modifier
-            .defaultMinSize(minHeight = 36.dp)
+            .defaultMinSize(minWidth = 40.dp, minHeight = 35.dp)
             .clickable { onClick() }
     ) {
-        Text(
-            text = label,
-            color = if (accent) InkColors.InkOnHighlighter else InkColors.TextSecondary,
-            fontSize = 11.sp,
-            fontWeight = if (accent) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 11.sp,
+                fontWeight = if (accent || selected) FontWeight.Bold else FontWeight.Medium
+            )
+        }
     }
 }

@@ -24,63 +24,35 @@ class GeminiProvider : AiProvider {
         val ttftTimeoutSec = if (request.deepMode) 20L else 6L
         val client = baseClient.newBuilder()
             .connectTimeout(ttftTimeoutSec, TimeUnit.SECONDS)
-            .readTimeout(STALL_TIMEOUT_SEC, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS) // streamAnswer enforces token deadlines
             .build()
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/" +
-            "${request.modelId}:streamGenerateContent?alt=sse&key=${request.apiKey}"
+        val model = try {
+            AiRequest.requireValidModelId(request.modelId)
+        } catch (e: ProviderException) {
+            (request.payload as? QuestionPayload.ImageJpeg)?.wipe()
+            onError(e)
+            return LambdaCancelable {}
+        }
+
+        val bodyString = try {
+            buildBody(request).toString()
+        } finally {
+            (request.payload as? QuestionPayload.ImageJpeg)?.wipe()
+        }
+
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse"
 
         val httpRequest = Request.Builder()
             .url(url)
-            .post(buildBody(request).toString().toRequestBody(JSON_MEDIA))
+            .header("x-goog-api-key", request.apiKey)
+            .post(bodyString.toRequestBody(JSON_MEDIA))
             .build()
 
-        val call = client.newCall(httpRequest)
-        val cancelable = LambdaCancelable { call.cancel() }
-
-        Thread {
-            var firstTokenSent = false
-            try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        val errBody = response.body?.string()?.take(300) ?: ""
-                        onError(ProviderException("HTTP ${response.code}: $errBody"))
-                        return@use
-                    }
-                    val source = response.body?.source() ?: run {
-                        onError(ProviderException("Empty response body")); return@use
-                    }
-                    while (!source.exhausted()) {
-                        val line = source.readUtf8Line() ?: continue
-                        if (!line.startsWith("data:")) continue
-                        val jsonText = line.removePrefix("data:").trim()
-                        if (jsonText.isEmpty() || jsonText == "[DONE]") continue
-                        try {
-                            val chunk = JSONObject(jsonText)
-                            val candidates = chunk.optJSONArray("candidates") ?: continue
-                            val content = candidates.optJSONObject(0)?.optJSONObject("content") ?: continue
-                            val parts = content.optJSONArray("parts") ?: continue
-                            for (i in 0 until parts.length()) {
-                                val text = parts.optJSONObject(i)?.optString("text") ?: continue
-                                if (text.isEmpty()) continue
-                                if (!firstTokenSent) {
-                                    firstTokenSent = true
-                                    onFirstToken(elapsedMs(startNs))
-                                }
-                                onDelta(text)
-                            }
-                        } catch (_: Exception) {
-                            // malformed SSE line: skip
-                        }
-                    }
-                    onComplete()
-                }
-            } catch (t: Throwable) {
-                if (!call.isCanceled()) onError(t)
-            }
-        }.start()
-
-        return cancelable
+        return streamAnswer(
+            client.newCall(httpRequest), StreamFormat.GEMINI, ttftTimeoutSec, startNs,
+            onDelta, onFirstToken, onComplete, onError
+        )
     }
 
     private fun buildBody(request: AiRequest): JSONObject {
@@ -126,7 +98,6 @@ class GeminiProvider : AiProvider {
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-        private const val STALL_TIMEOUT_SEC = 10L
 
         // Shared connection pool kept warm via HTTP/2 keep-alive
         val baseClient: OkHttpClient = OkHttpClient.Builder()
@@ -134,7 +105,6 @@ class GeminiProvider : AiProvider {
             .retryOnConnectionFailure(true)
             .build()
 
-        private fun elapsedMs(startNs: Long) = (System.nanoTime() - startNs) / 1_000_000
     }
 }
 

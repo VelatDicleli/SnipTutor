@@ -9,6 +9,9 @@ val secretsProps: Map<String, String> = run {
     }.toMap()
 }
 
+fun asBuildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -26,13 +29,15 @@ android {
         versionCode = 1
         versionName = "3.1"
 
-        buildConfigField("String", "PRESEED_GEMINI_KEY", "\"${secretsProps["geminiApiKey"] ?: ""}\"")
-        buildConfigField("String", "PRESEED_CLAUDE_KEY", "\"${secretsProps["claudeApiKey"] ?: ""}\"")
+        buildConfigField("String", "PRESEED_GEMINI_KEY", "\"\"")
+        buildConfigField("String", "PRESEED_CLAUDE_KEY", "\"\"")
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("String", "PRESEED_GEMINI_KEY", asBuildConfigString(secretsProps["geminiApiKey"].orEmpty()))
+            buildConfigField("String", "PRESEED_CLAUDE_KEY", asBuildConfigString(secretsProps["claudeApiKey"].orEmpty()))
         }
         release {
             isMinifyEnabled = false
@@ -85,6 +90,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20180813")
 }
 
 kotlin {

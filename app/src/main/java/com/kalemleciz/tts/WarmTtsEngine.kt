@@ -6,7 +6,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Pre-warmed on-device Android TTS.
@@ -20,112 +19,112 @@ class WarmTtsEngine(private val context: Context) : TtsEngine {
 
     private var tts: TextToSpeech? = null
     private var ready = false
-    private val queue = ConcurrentLinkedQueue<String>()
+    private val queue = ArrayDeque<SpeechLine>()
+    @Volatile override var onPlaybackStart: ((Long) -> Unit)? = null
 
     @Volatile var speechRate = 1.0f
         private set
     @Volatile override var muted = false
         private set
 
-    private var pausedLines: List<String>? = null
-    private var speaking = false
-
-    private val pendingInit = ConcurrentLinkedQueue<String>()
+    @Volatile override var isPaused = false
+        private set
+    private var currentId: String? = null
+    private var generation = 0
 
     /** Warms the engine — called as soon as the button becomes visible. */
-    override fun warmUp() {
+    @Synchronized override fun warmUp() {
         if (tts != null) return
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val result = tts?.setLanguage(Locale("tr", "TR"))
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    Log.w(TAG, "Turkish TTS language missing")
-                }
-                tts?.setSpeechRate(speechRate)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) {
-                        speaking = false
-                        drain()
-                    }
-                    @Deprecated("deprecated")
-                    override fun onError(utteranceId: String?) {
-                        speaking = false
-                        drain()
-                    }
-                })
-                ready = true
-                // drain lines accumulated during warm-up
-                while (true) {
-                    val line = pendingInit.poll() ?: break
-                    enqueue(line)
-                }
-                drain()
+        val gen = ++generation
+        tts = TextToSpeech(context.applicationContext) { status -> onReady(gen, status) }
+    }
+
+    @Synchronized private fun onReady(gen: Int, status: Int) {
+        if (gen != generation) return
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale("tr", "TR"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                Log.w(TAG, "Turkish TTS language missing")
             }
+            tts?.setSpeechRate(speechRate)
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    synchronized(this@WarmTtsEngine) {
+                        if (utteranceId == currentId) queue.firstOrNull()?.let { onPlaybackStart?.invoke(it.id) }
+                    }
+                }
+                override fun onDone(utteranceId: String?) {
+                    finish(utteranceId)
+                }
+                @Deprecated("deprecated")
+                override fun onError(utteranceId: String?) {
+                    finish(utteranceId)
+                }
+            })
+            ready = true
+            drain()
+        } else {
+            tts?.shutdown()
+            tts = null
         }
     }
 
     /** Adds a new line (screen text — normalization happens here). */
-    override fun speakLine(displayLine: String) {
+    @Synchronized override fun speakLine(displayLine: String, lineId: Long) {
         if (muted) return
         val ttsText = SymbolNormalizer.forTts(displayLine)
         if (ttsText.isBlank()) return
-        if (!ready) {
-            pendingInit.add(ttsText)
-            warmUp()
-            return
-        }
-        enqueue(ttsText)
+        if (!ready) warmUp()
+        enqueue(ttsText, lineId)
         drain()
     }
 
-    private fun enqueue(ttsText: String) {
+    private fun enqueue(ttsText: String, lineId: Long) {
         // lines over 180 chars are split only at ", " or "; " (PRD)
         if (ttsText.length <= 180) {
-            queue.add(ttsText)
+            queue.add(SpeechLine(ttsText, lineId))
         } else {
             var rest = ttsText
             while (rest.length > 180) {
                 var cut = rest.lastIndexOf("; ", 180)
                 if (cut < 60) cut = rest.lastIndexOf(", ", 180)
                 if (cut < 60) cut = 180
-                queue.add(rest.substring(0, cut + 1).trim())
+                queue.add(SpeechLine(rest.substring(0, cut + 1).trim(), lineId))
                 rest = rest.substring(cut + 1).trim()
             }
-            if (rest.isNotEmpty()) queue.add(rest)
+            if (rest.isNotEmpty()) queue.add(SpeechLine(rest, lineId))
         }
     }
 
-    @Synchronized
-    private fun drain() {
-        if (!ready || speaking || muted) return
-        val engine = tts ?: return
-        val next = queue.poll() ?: return
-        speaking = true
-        engine.setSpeechRate(speechRate)
-        engine.speak(next, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
-    }
-
-    override fun pause() {
-        if (!speaking && queue.isEmpty()) return
-        val remaining = mutableListOf<String>()
-        while (true) {
-            remaining.add(queue.poll() ?: break)
-        }
-        pausedLines = remaining
-        tts?.stop()
-        speaking = false
-    }
-
-    override fun resume() {
-        val lines = pausedLines ?: return
-        pausedLines = null
-        if (muted) return
-        lines.forEach { queue.add(it) }
+    @Synchronized private fun finish(id: String?) {
+        if (id == null || id != currentId) return
+        currentId = null
+        queue.removeFirstOrNull()
         drain()
     }
 
-    override val isPaused: Boolean get() = pausedLines != null
+    private fun drain() {
+        if (!ready || currentId != null || muted || isPaused) return
+        val engine = tts ?: return
+        engine.setSpeechRate(speechRate)
+        while (queue.isNotEmpty()) {
+            currentId = UUID.randomUUID().toString()
+            if (engine.speak(queue.first().text, TextToSpeech.QUEUE_FLUSH, null, currentId) == TextToSpeech.SUCCESS) return
+            currentId = null
+            queue.removeFirst()
+        }
+    }
+
+    @Synchronized override fun pause() {
+        isPaused = true
+        currentId = null
+        tts?.stop()
+    }
+
+    @Synchronized override fun resume() {
+        isPaused = false
+        drain()
+    }
 
     override fun setMuted(value: Boolean) {
         muted = value
@@ -141,15 +140,15 @@ class WarmTtsEngine(private val context: Context) : TtsEngine {
     }
 
     /** Instantly cuts the whole queue and speech (Cancel / new question). */
-    override fun stopAll() {
-        while (queue.poll() != null) { /* drain */ }
-        while (pendingInit.poll() != null) { /* drain */ }
-        pausedLines = null
+    @Synchronized override fun stopAll() {
+        queue.clear()
+        isPaused = false
+        currentId = null
         tts?.stop()
-        speaking = false
     }
 
-    override fun shutdown() {
+    @Synchronized override fun shutdown() {
+        generation++
         stopAll()
         tts?.shutdown()
         tts = null

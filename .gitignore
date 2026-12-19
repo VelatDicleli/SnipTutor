@@ -1,8 +1,8 @@
-# --- Gizli değerler: ASLA commit edilmez ---
+# --- Secrets: NEVER commit ---
 secrets.properties
 local.properties
 
-# --- Test ekran görüntüleri (API anahtarı / soru içeriği sızıntısı riski) ---
+# --- Test screenshots (risk of leaking API keys / question content) ---
 /*.png
 
 # --- Android / Gradle ---

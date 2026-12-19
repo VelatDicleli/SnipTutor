@@ -6,13 +6,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -31,10 +35,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,12 +52,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kalemleciz.BuildConfig
+import com.kalemleciz.ai.AiRequest
 import com.kalemleciz.service.StudyAccessibilityService
 import com.kalemleciz.ui.InkColors
 import com.kalemleciz.ui.InkMaterialTheme
@@ -61,9 +70,11 @@ class SettingsActivity : ComponentActivity() {
     private lateinit var prefs: AppPreferences
     private lateinit var keyStore: SecureKeyStore
     private val uiRefresh = mutableStateOf(0)
+    private val maskSecretsTick = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.decorView.filterTouchesWhenObscured = true
         prefs = AppPreferences(this)
         keyStore = SecureKeyStore(this)
 
@@ -81,10 +92,25 @@ class SettingsActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = InkColors.Background
                 ) {
-                    SettingsScreen(prefs, keyStore, uiRefresh.value)
+                    SettingsScreen(
+                        prefs = prefs,
+                        keyStore = keyStore,
+                        refreshTick = uiRefresh.value,
+                        maskTick = maskSecretsTick.value,
+                        onSecureWindowChanged = { secure ->
+                            if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                            else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                    )
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        maskSecretsTick.value += 1
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onPause()
     }
 
     override fun onResume() {
@@ -95,7 +121,13 @@ class SettingsActivity : ComponentActivity() {
 }
 
 @Composable
-fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick: Int) {
+fun SettingsScreen(
+    prefs: AppPreferences,
+    keyStore: SecureKeyStore,
+    refreshTick: Int,
+    maskTick: Int = 0,
+    onSecureWindowChanged: (Boolean) -> Unit = {}
+) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -105,6 +137,12 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
     var claudeKey by remember { mutableStateOf(keyStore.getApiKey(AppPreferences.PROVIDER_CLAUDE) ?: "") }
     var geminiDirty by remember { mutableStateOf(false) }
     var claudeDirty by remember { mutableStateOf(false) }
+    var geminiRevealed by remember(maskTick) { mutableStateOf(false) }
+    var claudeRevealed by remember(maskTick) { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(geminiRevealed, claudeRevealed) {
+        onSecureWindowChanged(geminiRevealed || claudeRevealed)
+    }
 
     val accessibilityOn = remember(refreshTick) { StudyAccessibilityService.isRunning() }
     val overlayOn = remember(refreshTick) { Settings.canDrawOverlays(context) }
@@ -113,12 +151,11 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
     val allReady = readyCount == 3
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        snap = prefs.snapshot()
+        prefs.snapshots.collect { snap = it }
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        // simple one-shot refresh instead of periodic checks
-        onDispose { }
-    }
+
+    val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+    val horizontalInset = if (isWideScreen) 64.dp else 18.dp
 
     Box(
         modifier = Modifier
@@ -129,10 +166,10 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 860.dp)
+                .widthIn(max = 680.dp)
                 .fillMaxWidth()
                 .verticalScroll(scroll)
-                .padding(horizontal = 18.dp, vertical = 18.dp)
+                .padding(horizontal = horizontalInset, vertical = 18.dp)
         ) {
             HeroCard(
                 allReady = allReady,
@@ -216,6 +253,8 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
                     value = geminiKey,
                     saved = keyStore.hasApiKey(AppPreferences.PROVIDER_GEMINI),
                     dirty = geminiDirty,
+                    revealed = geminiRevealed,
+                    onRevealedChange = { geminiRevealed = it },
                     onSave = {
                         keyStore.saveApiKey(AppPreferences.PROVIDER_GEMINI, geminiKey.trim())
                         geminiKey = geminiKey.trim()
@@ -225,6 +264,7 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
                         keyStore.clearApiKey(AppPreferences.PROVIDER_GEMINI)
                         geminiKey = ""
                         geminiDirty = false
+                        geminiRevealed = false
                     }
                 ) { newValue ->
                     geminiKey = newValue
@@ -235,6 +275,8 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
                     value = claudeKey,
                     saved = keyStore.hasApiKey(AppPreferences.PROVIDER_CLAUDE),
                     dirty = claudeDirty,
+                    revealed = claudeRevealed,
+                    onRevealedChange = { claudeRevealed = it },
                     onSave = {
                         keyStore.saveApiKey(AppPreferences.PROVIDER_CLAUDE, claudeKey.trim())
                         claudeKey = claudeKey.trim()
@@ -244,6 +286,7 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
                         keyStore.clearApiKey(AppPreferences.PROVIDER_CLAUDE)
                         claudeKey = ""
                         claudeDirty = false
+                        claudeRevealed = false
                     }
                 ) { newValue ->
                     claudeKey = newValue
@@ -278,14 +321,14 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
                     var deepModel by remember(snap.deepModelId) { mutableStateOf(snap.deepModelId) }
                     KeyField("Hızlı vites model ID", fastModel) { newValue ->
                         fastModel = newValue
-                        if (newValue.isNotBlank() && newValue == newValue.trim()) {
-                            scope.launch { prefs.setModels(newValue.trim(), deepModel.trim()) }
+                        if (AiRequest.isValidModelId(newValue) && AiRequest.isValidModelId(deepModel.trim())) {
+                            scope.launch { prefs.setModels(newValue, deepModel.trim()) }
                         }
                     }
                     KeyField("Derin vites model ID", deepModel) { newValue ->
                         deepModel = newValue
-                        if (newValue.isNotBlank() && newValue == newValue.trim()) {
-                            scope.launch { prefs.setModels(fastModel.trim(), newValue.trim()) }
+                        if (AiRequest.isValidModelId(fastModel.trim()) && AiRequest.isValidModelId(newValue)) {
+                            scope.launch { prefs.setModels(fastModel.trim(), newValue) }
                         }
                     }
                     Text(
@@ -299,15 +342,67 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
             }
 
             SectionCard(
+                title = "Öğrenci hafızası",
+                subtitle = "İsteğe bağlı"
+            ) {
+                Text("Kartta Zorlandım’a dokunup konuyu seç. Cihazda yalnız konu ve sayaç tutulur. Açıkken konu adları önem sırasıyla yapay zekâ sağlayıcına gönderilir. Kapatmak kayıtları silmez.",
+                    color = InkColors.TextMuted, fontSize = 12.sp)
+                ToggleRow("Anlatımı bana uyarla", snap.memoryEnabled) {
+                    scope.launch { prefs.setMemoryEnabled(it) }
+                }
+                snap.topics.entries.sortedByDescending { it.value }.forEach { (topic, count) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${topic.label} · $count", modifier = Modifier.weight(1f), color = InkColors.TextPrimary)
+                        TextButton(onClick = {
+                            scope.launch { prefs.forgetTopics(listOf(topic)) }
+                        }) { Text("Unut") }
+                    }
+                }
+                if (snap.topics.isNotEmpty()) {
+                    var confirm by remember { mutableStateOf(false) }
+                    TextButton(onClick = {
+                        if (!confirm) confirm = true else scope.launch {
+                            prefs.forgetTopics(snap.topics.keys)
+                            confirm = false
+                        }
+                    }) { Text(if (confirm) "Tüm konuları silmeyi onayla" else "Hafızayı temizle") }
+                }
+            }
+
+            SectionCard(
                 title = "Ses ve çalışma davranışı",
                 subtitle = "Hoca nasıl konuşsun, buton nerede görünsün?"
             ) {
                 ToggleRow("Her uygulamada göster", snap.showEverywhere) {
                     scope.launch { prefs.setShowEverywhere(it); snap = prefs.snapshot() }
                 }
+                if (!snap.showEverywhere) {
+                    StudyAppsSelector(
+                        selectedPackages = snap.filteredPackages,
+                        onTogglePackage = { pkg ->
+                            val next = if (pkg in snap.filteredPackages) {
+                                (snap.filteredPackages - pkg).ifEmpty { setOf(pkg) }
+                            } else {
+                                snap.filteredPackages + pkg
+                            }
+                            scope.launch { prefs.setFilteredPackages(next) }
+                        }
+                    )
+                }
+                ButtonAlphaRow(
+                    alpha = snap.buttonAlpha,
+                    onAlphaChange = { value ->
+                        scope.launch { prefs.setButtonAlpha(value) }
+                    }
+                )
                 ToggleRow("Otomatik sesli okuma", snap.ttsAutoRead) {
                     scope.launch { prefs.setTtsAutoRead(it); snap = prefs.snapshot() }
                 }
+                ToggleRow("Sorunun üzerinde işaretle", snap.teachingMarks) {
+                    scope.launch { prefs.setTeachingMarks(it) }
+                }
+                Text("Sesli sor, Android’in konuşma tanıma hizmetini açar. Hizmet ağ kullanabilir. Tanınan metin hocaya gönderilir.",
+                    color = InkColors.TextMuted, fontSize = 12.sp)
 
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -355,11 +450,104 @@ fun SettingsScreen(prefs: AppPreferences, keyStore: SecureKeyStore, refreshTick:
             ) {
                 UsageStep(1, "Hızlı Ayarlar paneline Sor Butonu karesini ekle.")
                 UsageStep(2, "Kareye dokun veya yukarıdaki test butonuyla Sor butonunu aç.")
-                UsageStep(3, "Butona dokun ve S Pen ile soruyu köşegenden dikdörtgen içine al.")
-                UsageStep(4, "Çözümde bir satıra dokunup adımı açabilir, uzun basarak satırı kopyalayabilirsin.")
+                UsageStep(3, "Butona dokun; alttaki çubuktan modu seçip S Pen ile soruyu köşeden köşeye çerçevele.")
+                UsageStep(4, "Çözümde bir satıra dokunup adımı açabilir, kartı küçültebilir veya basılı tutarak satırı kopyalayabilirsin.")
             }
             Spacer(Modifier.height(18.dp))
         }
+    }
+}
+
+private val STUDY_APP_PRESETS = listOf(
+    "Samsung Notes" to "com.samsung.android.app.notes",
+    "Chrome" to "com.android.chrome",
+    "Samsung Internet" to "com.sec.android.app.sbrowser",
+    "Drive / PDF" to "com.google.android.apps.docs",
+    "Adobe Acrobat" to "com.adobe.reader",
+    "Flexcil" to "com.flexcil.flexcilnote",
+    "Xodo PDF" to "com.xodo.pdf.reader",
+    "Goodnotes" to "com.goodnotes.android"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StudyAppsSelector(
+    selectedPackages: Set<String>,
+    onTogglePackage: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .background(InkColors.SurfaceSoft, RoundedCornerShape(14.dp))
+            .padding(11.dp)
+    ) {
+        Text(
+            "Sor butonunun görüneceği çalışma uygulamaları",
+            color = InkColors.TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 7.dp)
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            STUDY_APP_PRESETS.forEach { (label, pkg) ->
+                val active = pkg in selectedPackages
+                Surface(
+                    color = if (active) InkColors.HighlighterSoft else InkColors.SurfaceRaised,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (active) InkColors.Highlighter else InkColors.Outline.copy(alpha = 0.7f)
+                    ),
+                    modifier = Modifier.clickable { onTogglePackage(pkg) }
+                ) {
+                    Text(
+                        text = if (active) "✓ $label" else label,
+                        color = if (active) InkColors.Highlighter else InkColors.TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ButtonAlphaRow(alpha: Float, onAlphaChange: (Float) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Sor butonu görünürlüğü",
+                color = InkColors.TextPrimary,
+                fontSize = 13.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "%${(alpha * 100).toInt()}",
+                color = InkColors.Highlighter,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Slider(
+            value = alpha.coerceIn(0.35f, 1.0f),
+            onValueChange = onAlphaChange,
+            valueRange = 0.35f..1.0f,
+            colors = SliderDefaults.colors(
+                thumbColor = InkColors.Highlighter,
+                activeTrackColor = InkColors.Highlighter,
+                inactiveTrackColor = InkColors.SurfaceRaised
+            )
+        )
     }
 }
 
@@ -566,11 +754,12 @@ private fun SecretKeyField(
     value: String,
     saved: Boolean,
     dirty: Boolean,
+    revealed: Boolean,
+    onRevealedChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onClear: () -> Unit,
     onChange: (String) -> Unit
 ) {
-    var revealed by remember { mutableStateOf(false) }
     Column(modifier = Modifier.padding(vertical = 3.dp)) {
         OutlinedTextField(
             value = value,
@@ -585,7 +774,7 @@ private fun SecretKeyField(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clickable { revealed = !revealed }
+                        .clickable { onRevealedChange(!revealed) }
                         .padding(horizontal = 8.dp, vertical = 8.dp)
                 )
             },

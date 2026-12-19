@@ -21,7 +21,7 @@ adb logcat -s KalemleCiz
 - ML Kit confidence döndürmez: OCR fallback sezgisel ölçütlerle (OnDeviceOcrEngine)
 - OCR modüllerinde bile JPEG paralel üretilip RAM'de tutulur (Derin Çöz/Görseli de ekle için)
 - Debug paket adı: com.kalemleciz.debug (applicationIdSuffix)
-- TTS sessiz satir kurali: tts/TtsLineFilter.kt. "Soru:" her zaman, "Kelime:" ilk cozumde, "A)".."E)" satirlari yalniz Ingilizce modulunde okunmaz (ekranda kalir). MOD_ING onekleri (Cevap/Isaretin/Ipucu/Anlam/Celdirici) bu kurala bagli; prompt onekini degistirirsen TtsLineFilterTest de guncelle.
+- TTS sessiz satir kurali: tts/TtsLineFilter.kt. "Soru:" her zaman, "Kelime:" ilk cozumde, "A)".."E)" satirlari yalniz Ingilizce modulunde okunmaz (ekranda kalir). MODULE_ENGLISH onekleri (Cevap/Isaretin/Ipucu/Anlam/Celdirici) bu kurala bagli; prompt onekini degistirirsen TtsLineFilterTest de guncelle.
 - Edge TTS thread kurali: satir sirasi tts/LineSequencer.kt (stopAll -> reset ile sira ileri sarilir; LineSequencerTest). MediaPlayer yalniz oynatma thread inde olusturulur/release edilir; baska thread den release etme (eski hata: 120 sn kilit + kalici sessizlik).
 - UI tasarım dili: Compose tarafında ortak "Ink + Highlighter" renkleri `ui/InkTheme.kt` içinde; cevap kartı ve ayarlar bu renkleri kullanır, native overlay sınıflarında aynı palet elle uygulanır
 
@@ -39,7 +39,7 @@ adb logcat -s KalemleCiz
 - EdgeDrm v2 portu TAMAMLANDI (17 Ara): test vektorleri Kotlin'de birebir eslesiyor, EdgeTtsEngine EdgeDrm.generate() kullaniyor.
 
 ## Ses kanali (Ekran / Hoca sesi ayrimi)
-- SubjectModule.voiceChannel=true olan modullerde (MAT, OTO) prompt'a PromptRegistry.SES_KANALI eklenir: model hocanin soyleyecegi cumleleri "Ses:" (PromptRegistry.VOICE_PREFIX) onekli ayri satirlara yazar.
+- SubjectModule.voiceChannel=true olan modullerde (MAT, OTO) prompt'a PromptRegistry.VOICE_CHANNEL eklenir: model hocanin soyleyecegi cumleleri "Ses:" (PromptRegistry.VOICE_PREFIX) onekli ayri satirlara yazar.
 - Ses satirlari kartta gizlenir (ses kapaliyken italik altyazi olur); yalniz onlar okunur. Ekran satirlari okunmaz. Karar TtsLineFilter.isSpoken(..., voiceOnly) icinde.
 - Model hic "Ses:" satiri uretmezse cevap bitince eski davranisla tum satirlar okunur (OverlayController.finishStreaming).
 - Baska bir modulde acmak icin SubjectModule'de voiceChannel = true yeterli.

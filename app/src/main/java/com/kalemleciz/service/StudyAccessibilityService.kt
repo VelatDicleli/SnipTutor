@@ -1,6 +1,7 @@
 package com.kalemleciz.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Log
@@ -34,6 +35,11 @@ class StudyAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        controller?.onConfigurationChanged()
+    }
 
     /**
      * Captures the screen. The result comes back as a hardware bitmap;

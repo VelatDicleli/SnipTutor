@@ -8,8 +8,8 @@ import org.junit.Test
 
 class TtsLineFilterTest {
 
-    private fun spoken(text: String, module: SubjectModule = SubjectModule.ING, hocaNotu: Boolean = false) =
-        TtsLineFilter.isSpoken(text, module, hocaNotu)
+    private fun spoken(text: String, module: SubjectModule = SubjectModule.ING, teacherNote: Boolean = false) =
+        TtsLineFilter.isSpoken(text, module, teacherNote)
 
     @Test
     fun `teacher lines are spoken in a YDS solution`() {
@@ -39,9 +39,9 @@ class TtsLineFilterTest {
 
     @Test
     fun `in teacher notes only the question line stays silent`() {
-        assertTrue(spoken("A) delays burada olumsuz anlam taşıyor.", hocaNotu = true))
-        assertTrue(spoken("Kelime: costly — maliyetli", hocaNotu = true))
-        assertFalse(spoken("Soru: tekrar", hocaNotu = true))
+        assertTrue(spoken("A) delays burada olumsuz anlam taşıyor.", teacherNote = true))
+        assertTrue(spoken("Kelime: costly — maliyetli", teacherNote = true))
+        assertFalse(spoken("Soru: tekrar", teacherNote = true))
     }
 
     @Test

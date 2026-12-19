@@ -8,27 +8,18 @@ import android.media.AudioTrack
 import android.os.Process
 import android.util.Base64
 import android.util.Log
+import com.kalemleciz.ai.AiRequest
 import com.kalemleciz.ai.GeminiProvider
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * Gemini cloud TTS — natural voice.
- *
- * Design: as lines stream in, synthesis requests fire in PARALLEL
- * (max 3 concurrent); PCM results are played sequentially by sequence
- * number on a single playback thread. So while line N plays, N+1 is
- * already synthesized, giving uninterrupted speech.
- *
- * Note: first audio is slower than on-device TTS (~1.5-3.5s synthesis latency).
- */
+// One synthesis worker prefetches audio while a separate worker owns the AudioTrack.
 class GeminiTtsEngine(
     private val context: Context,
     private val apiKeyProvider: () -> String,
@@ -41,97 +32,56 @@ class GeminiTtsEngine(
     @Volatile override var isPaused = false
         private set
     @Volatile private var speed = 1.0f
-    /** True if the daily/session quota is dead: all speech is handed to device TTS. */
-    @Volatile private var quotaDead = false
-    private val deviceFallback: WarmTtsEngine by lazy { WarmTtsEngine(context) }
-
-    private val seqCounter = AtomicInteger(0)
-    private val playbackSeq = AtomicInteger(1)
-
-    // sequence number -> synthesis result (null = not ready yet/error)
-    private val audioResults = ConcurrentHashMap<Int, ByteArray>()
-    private val synthQueue = ArrayBlockingQueue<Pair<Int, String>>(64)
-    private val resultSignal = ArrayBlockingQueue<Unit>(64)
-
-    @Volatile private var running = true
-    @Volatile private var pausedByUser = false
-
-    private var synthThreads = mutableListOf<Thread>()
-    private var playbackThread: Thread? = null
-    private var currentTrack: AudioTrack? = null
+    @Volatile override var onPlaybackStart: ((Long) -> Unit)? = null
+    private val deviceFallback = WarmTtsEngine(context).also { it.onPlaybackStart = { id -> onPlaybackStart?.invoke(id) } }
+    private val sequence = LineSequencer<Clip>()
+    private class Clip(val line: SpeechLine, val audio: ByteArray?)
+    private val queue = LinkedBlockingQueue<Pair<Int, SpeechLine>>()
+    @Volatile private var running = false
+    @Volatile private var fallback = false
+    private var currentCall: Call? = null
 
     private val client = GeminiProvider.baseClient.newBuilder()
         .connectTimeout(6, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    override fun warmUp() {
-        if (playbackThread != null) return
+    @Synchronized override fun warmUp() {
+        if (running) return
         running = true
-        // serial synthesis worker: the free TTS quota rate-limits parallel requests with 429
-        repeat(1) {
-            val t = Thread { synthLoop() }
-            t.isDaemon = true
-            t.start()
-            synthThreads.add(t)
-        }
-        val pb = Thread { playbackLoop() }
-        pb.isDaemon = true
-        pb.start()
-        playbackThread = pb
+        Thread({ synthLoop() }, "gemini-synth").apply { isDaemon = true; start() }
+        Thread({ playbackLoop() }, "gemini-play").apply { isDaemon = true; start() }
     }
 
-    override fun speakLine(displayLine: String) {
-        if (muted || !running) return
-        if (quotaDead) {
-            deviceFallback.setMuted(false)
-            deviceFallback.warmUp()
-            deviceFallback.speakLine(displayLine)
-            return
-        }
-        val ttsText = SymbolNormalizer.forTts(displayLine)
-        if (ttsText.isBlank()) return
-        val seq = seqCounter.incrementAndGet()
-        synthQueue.offer(seq to ttsText)
+    @Synchronized override fun speakLine(displayLine: String, lineId: Long) {
+        if (muted || displayLine.isBlank()) return
         warmUp()
+        queue.offer(sequence.allocate() to SpeechLine(displayLine, lineId))
     }
-
-    // -------------------- synthesis worker --------------------
 
     private fun synthLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
         while (running) {
-            val item = try {
-                synthQueue.poll(400, TimeUnit.MILLISECONDS)
-            } catch (_: InterruptedException) { null } ?: continue
-
-            val (seq, text) = item
-            var pcm: ByteArray? = null
-            // exponential backoff retry against 429 quota pressure (2s, 6s, 14s)
-            for (attempt in 0 until 4) {
-                if (!running) break
-                pcm = synthesize(text)
-                if (pcm != null) break
-                if (attempt < 3) {
-                    val backoff = (2000L shl attempt * 2 - attempt) + (0..800).random() // ~2s, ~6s, ~14s with jitter
-                    try { Thread.sleep(backoff) } catch (_: InterruptedException) { break }
+            val (seq, line) = queue.poll(300, TimeUnit.MILLISECONDS) ?: continue
+            if (sequence.isStale(seq)) continue
+            val audio = if (fallback) null else runCatching {
+                synthesize(seq, SymbolNormalizer.forTts(line.text))?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
+            synchronized(this) {
+                if (!sequence.isStale(seq)) {
+                    // Keep the remaining lines on one engine until the next request.
+                    if (audio == null) fallback = true
+                    sequence.offer(seq, Clip(line, audio))
                 }
             }
-            if (pcm == null && !quotaDead) {
-                quotaDead = true
-                Log.w(TAG, "Gemini TTS quota exhausted: session handed to device voice")
-            }
-            // ConcurrentHashMap rejects null: empty-array sentinel on error, playback skips it
-            audioResults[seq] = pcm ?: EMPTY_AUDIO
-            resultSignal.offer(Unit)
         }
     }
 
-    private fun synthesize(ttsText: String): ByteArray? {
+    private fun synthesize(seq: Int, ttsText: String): ByteArray? {
         val apiKey = apiKeyProvider()
-        if (apiKey.isBlank()) return null
+        if (apiKey.isBlank() || !AiRequest.isValidModelId(modelId)) return null
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent?key=$apiKey"
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$modelId:generateContent"
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(
                 JSONObject().put("text", "Şunu Türkçe, doğal ve sakin bir öğretmen sesiyle oku (sadece metni oku, yorum ekleme):\n$ttsText")
@@ -143,16 +93,25 @@ class GeminiTtsEngine(
 
         val httpRequest = Request.Builder()
             .url(url)
+            .header("x-goog-api-key", apiKey)
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
 
+        val call = client.newCall(httpRequest)
+        synchronized(this) {
+            if (sequence.isStale(seq)) return null
+            currentCall = call
+        }
         return try {
-            client.newCall(httpRequest).execute().use { response ->
+            call.execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.w(TAG, "TTS HTTP ${response.code}")
                     return null
                 }
-                val json = JSONObject(response.body?.string() ?: return null)
+                val source = response.body?.source() ?: return null
+                if (!source.request(MAX_RESPONSE_BYTES + 1L) && source.buffer.size > MAX_RESPONSE_BYTES) return null
+                if (source.buffer.size > MAX_RESPONSE_BYTES) return null
+                val json = JSONObject(source.readUtf8())
                 val parts = json.optJSONArray("candidates")
                     ?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return null
                 val inline = parts.optJSONObject(0)?.optJSONObject("inlineData") ?: return null
@@ -160,40 +119,35 @@ class GeminiTtsEngine(
                 if (b64.isEmpty()) return null
                 Base64.decode(b64, Base64.NO_WRAP)
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "TTS synthesis error: ${t.message}")
-            null
+        } finally {
+            synchronized(this) { if (currentCall === call) currentCall = null }
         }
     }
 
-    // -------------------- playback thread --------------------
+    private fun active(epoch: Int) = running && !muted && sequence.epoch == epoch
 
     private fun playbackLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
         while (running) {
-            // wait for the result of the next seq
-            val seq = playbackSeq.get()
-            if (seq > seqCounter.get()) {
-                // queue empty: wait for new work
-                try { Thread.sleep(80) } catch (_: InterruptedException) {}
+            val next = sequence.poll()
+            if (next == null) {
+                Thread.sleep(40)
                 continue
             }
-            // wait for the result (max ~12s; prevents getting stuck)
-            var waited = 0L
-            while (!audioResults.containsKey(seq) && running && waited < 12_000) {
-                try { Thread.sleep(50) } catch (_: InterruptedException) {}
-                waited += 50
+            while (active(next.epoch) && isPaused) Thread.sleep(40)
+            if (!active(next.epoch)) continue
+            val pcm = next.clip.audio
+            if (pcm == null) {
+                synchronized(this) {
+                    if (active(next.epoch)) deviceFallback.speakLine(next.clip.line.text, next.clip.line.id)
+                }
+            } else {
+                runCatching { playPcm(pcm, next.epoch, next.clip.line.id) }.onFailure { Log.w(TAG, "TTS playback error", it) }
             }
-            val pcm = audioResults.remove(seq)
-            playbackSeq.incrementAndGet()
-            if (!running) return
-            if (pcm == null || pcm.isEmpty() || muted) continue
-
-            playPcm(pcm)
         }
     }
 
-    private fun playPcm(pcm: ByteArray) {
+    private fun playPcm(pcm: ByteArray, epoch: Int, lineId: Long) {
         val sampleRate = 24000
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
@@ -217,67 +171,50 @@ class GeminiTtsEngine(
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
 
-        currentTrack = track
         try {
-            if (speed != 1.0f) {
-                track.playbackParams = track.playbackParams.setSpeed(speed)
-            }
-            track.play()
-
             var offset = 0
-            while (offset < pcm.size && running) {
-                // pause: waits here while the user has paused
-                while (pausedByUser && running) {
-                    track.pause()
-                    try { Thread.sleep(60) } catch (_: InterruptedException) {}
+            var reported = false
+            var lastHead = 0
+            var stalled = 0
+            while (active(epoch) && track.playbackHeadPosition < pcm.size / 2) {
+                if (isPaused) {
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+                    Thread.sleep(30)
+                    continue
                 }
-                if (!running) break
-                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-                val written = track.write(pcm, offset, minOf(8192, pcm.size - offset))
-                if (written <= 0) break
-                offset += written
-                if (muted) break
-            }
-
-            if (running && !muted) {
-                // wait for the hardware buffer to drain (so it isn't cut off)
-                val totalFrames = pcm.size / 2
-                var guard = 0
-                while (track.playbackHeadPosition < totalFrames && running && guard < 600) {
-                    try { Thread.sleep(30) } catch (_: InterruptedException) {}
-                    guard++
-                    if (pausedByUser) {
-                        while (pausedByUser && running) {
-                            track.pause()
-                            try { Thread.sleep(60) } catch (_: InterruptedException) {}
-                        }
-                        if (running) track.play()
-                    }
-                    if (muted) break
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    track.play()
+                    if (speed != 1f) track.playbackParams = track.playbackParams.setSpeed(speed)
                 }
+                if (offset < pcm.size) {
+                    val written = track.write(pcm, offset, pcm.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                    if (written < 0) break
+                    offset += written
+                }
+                val head = track.playbackHeadPosition
+                if (head > 0 && !reported && active(epoch)) {
+                    reported = true
+                    onPlaybackStart?.invoke(lineId)
+                }
+                stalled = if (head == lastHead) stalled + 1 else 0
+                if (stalled > 250) break
+                lastHead = head
+                Thread.sleep(20)
             }
-        } catch (t: Throwable) {
-            Log.w(TAG, "TTS playback error: ${t.message}")
         } finally {
-            runCatching {
-                track.stop()
-                track.release()
-            }
-            currentTrack = null
+            runCatching { track.pause(); track.flush() }
+            track.release()
         }
     }
 
-    // -------------------- controls --------------------
-
-    override fun pause() {
-        pausedByUser = true
+    @Synchronized override fun pause() {
         isPaused = true
-        currentTrack?.pause()
+        deviceFallback.pause()
     }
 
-    override fun resume() {
-        pausedByUser = false
+    @Synchronized override fun resume() {
         isPaused = false
+        deviceFallback.resume()
     }
 
     override fun setMuted(value: Boolean) {
@@ -289,30 +226,28 @@ class GeminiTtsEngine(
         val speeds = floatArrayOf(1.0f, 1.15f, 1.25f, 1.4f)
         val idx = speeds.indexOfFirst { it >= speed - 0.01f }
         speed = speeds[(idx + 1) % speeds.size]
+        deviceFallback.cycleSpeed()
         return speed
     }
 
-    override fun stopAll() {
-        synthQueue.clear()
-        audioResults.clear()
-        // advance the sequence: queued items get their playback skipped
-        playbackSeq.set(seqCounter.get() + 1)
-        pausedByUser = false
+    @Synchronized override fun stopAll() {
+        sequence.reset()
+        queue.clear()
+        currentCall?.cancel()
+        fallback = false
         isPaused = false
-        runCatching { currentTrack?.pause() }
-        runCatching { currentTrack?.stop() }
+        deviceFallback.stopAll()
     }
 
-    override fun shutdown() {
-        stopAll()
+    @Synchronized override fun shutdown() {
         running = false
-        synthThreads.clear()
-        playbackThread = null
+        stopAll()
+        deviceFallback.shutdown()
     }
 
     companion object {
         private const val TAG = "KalemleCiz"
+        private const val MAX_RESPONSE_BYTES = 16 * 1024 * 1024
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
-        private val EMPTY_AUDIO = byteArrayOf()
     }
 }

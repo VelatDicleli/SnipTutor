@@ -25,10 +25,27 @@ data class AiRequest(
     val priorAnswerText: String? = null,
     val fastModelId: String,
     val deepModelId: String,
-    val apiKey: String
+    val apiKey: String,
+    val teachingMarks: Boolean = false,
+    val studyTopics: Map<StudyTopic, Int> = emptyMap()
 ) {
     val isFollowUp: Boolean get() = followUpQuestion != null || selectedLineText != null
     val modelId: String get() = if (deepMode) deepModelId else fastModelId
+
+    override fun toString(): String =
+        "AiRequest(requestId=$requestId, module=$module, deepMode=$deepMode, isFollowUp=$isFollowUp, modelId=$modelId, apiKey=***)"
+
+    companion object {
+        private val MODEL_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,128}$")
+
+        fun isValidModelId(modelId: String): Boolean = MODEL_ID_REGEX.matches(modelId)
+
+        fun requireValidModelId(modelId: String): String {
+            val trimmed = modelId.trim()
+            if (!isValidModelId(trimmed)) throw ProviderException("Geçersiz model adı.")
+            return trimmed
+        }
+    }
 }
 
 interface CancelableRequest {
