@@ -1,17 +1,21 @@
-# Kisisel hoca - ilk surum
+# Personal Coach — Initial Release Plan
 
-1. Sesli sor: karttan Android'in Turkce konusma tanima ekranini ac.
-   Okumayi duraklat, iptalde devam et. Sonucu yalnizca ayni oturumdaki
-   cozumun takip sorusu olarak gonder. Surekli mikrofon kullanma.
-2. Isaretler: JPEG icin normalize cizgi, vurgu ve elips; OCR icin tekil
-   kelime kutusu. Komutlari metinden ayir. Sesli modda gercek oynatma
-   baslangicinda, sessizde satir tamamlaninca gecici olarak goster.
-3. Hafiza: varsayilan kapali. Yalnizca ogrencinin bildirdigi zorluklari
-   sabit konu etiketleriyle say. Sonraki anlatimlara konu bazli destek
-   ekle. Ayarlardan incele ve temizle. Soru, ses veya gorsel saklama.
-4. Dogrulama: akisin bolunmesi, gecersiz koordinatlar, konu sinirlari,
-   prompt ve mevcut testler; debug APK. Cihazda sesli sor/iptal, tekrar
-   oynatma, konum, ekran donusu ve kart kapatma kontrolu.
+1. Voice follow-up: open Android speech recognition (Turkish) from the card.
+   Pause narration while listening and resume if cancelled. Send the recognized
+   text only as a follow-up question for the active session's solution. Never
+   keep an always-on microphone.
+2. Teaching marks: normalized line, highlight, and oval overlays for JPEG
+   captures; single-occurrence word bounding boxes for OCR captures. Strip mark
+   commands from display/copied text. Show marks temporarily at actual audio
+   playback start when voice is enabled, or on line completion when muted.
+3. Student memory: off by default. Count only student-reported difficulties
+   under fixed topic labels. Include ranked topic names in subsequent prompts
+   for targeted checks/examples. Inspect and clear from Settings. Never store
+   questions, audio, or screenshots.
+4. Verification: stream splitting, invalid coordinates, topic count bounds,
+   prompt composition, security checks, and existing unit tests; debug APK
+   build. On-device checks for voice ask/cancel, replay, positioning, screen
+   rotation, and card dismissal.
 
-Sinirlar: Android tanima servisi ag kullanabilir. Isaretler secilen
-ekran bolgesine baglidir; sayfa kaydirilinca icerigi takip etmez.
+Limitations: Android speech recognition may use the network. Teaching marks are
+anchored to the selected screen region and do not track underlying page scroll.

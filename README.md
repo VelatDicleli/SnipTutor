@@ -8,9 +8,9 @@ An Android overlay tutor that lives **on top of your study app** — select any 
 with your S Pen and get a streamed, line-by-line, read-aloud explanation in a
 floating card. The screen is never frozen. Captures and answers stay in RAM in the app.
 
-- **Sesli sor** pauses narration and opens Android speech recognition. The recognizer may use the network. Recognized text is sent as a follow-up to the selected AI provider; cancel to resume.
-- **Sorunun üzerinde işaretle** shows temporary marks on the original selection, timed to voice playback when enabled. Marks do not track scrolling or edit the underlying document.
-- **Öğrenci hafızası** is off by default. Enable it in settings and choose **Zorlandım** on a card to count a topic locally. Only ranked topic names are added to AI prompts. Disabling stops use; settings can remove individual topics or clear the list.
+- **Voice follow-up** (`Sesli sor`) pauses narration and opens Android speech recognition. The recognizer may use the network. Recognized text is sent as a follow-up to the selected AI provider; cancel to resume.
+- **On-screen teaching marks** (`Sorunun üzerinde işaretle`) shows temporary marks on the original selection, timed to voice playback when enabled. Marks do not track scrolling or edit the underlying document.
+- **Student memory** (`Öğrenci hafızası`) is off by default. Enable it in settings and choose **Struggled** (`Zorlandım`) on a card to count a topic locally. Only ranked topic names are added to AI prompts. Disabling stops use; settings can remove individual topics or clear the list.
 
 ![Platform](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Kotlin-100%25-7F52FF?logo=kotlin&logoColor=white)
@@ -139,16 +139,17 @@ flowchart LR
 
 ```text
 app/src/main/java/com/kalemleciz/
-├── service/    StudyAccessibilityService · FloatingControlTileService · OverlayController
+├── service/    StudyAccessibilityService · FloatingControlTileService · OverlayController · VoiceQuestionActivity
 ├── capture/    RamCapturePipeline · OnDeviceOcrEngine · CoordinateMapper
-├── overlay/    FloatingAskButton · DimSelectionOverlay · AnswerFloatingCard
+├── overlay/    FloatingAskButton · DimSelectionOverlay · AnswerFloatingCard · TeachingOverlay
 │               OverlayLifecycleOwner · OverlayViewTreeAttacher.java
-├── ai/         AiProvider · GeminiProvider · ClaudeProvider · PromptRegistry · SubjectModule
+├── ai/         AiProvider · AnswerStream · GeminiProvider · ClaudeProvider
+│               PromptRegistry · SubjectModule · StudyTopic · TeachingMark
 ├── tts/        TtsEngine · WarmTtsEngine · GeminiTtsEngine · EdgeTtsEngine · EdgeDrm
 │               LineSequencer · SymbolNormalizer · TtsLineFilter
 └── settings/   AppPreferences · SecureKeyStore · SettingsActivity
 
-app/src/test/   JUnit — EdgeDrm token vectors, LineSequencer, TTS filters
+app/src/test/   JUnit — EdgeDrm token vectors, LineSequencer, TTS filters, streaming, marks & security
 reference/      edge-tts Python reference + DRM test vectors
 ```
 
