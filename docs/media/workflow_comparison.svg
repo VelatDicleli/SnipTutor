@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 304" width="100%">
+  <rect x="0" y="0" width="960" height="304" rx="22" fill="#10131A"/>
+
+  <!-- Left Card: Traditional Workflow -->
+  <rect x="16" y="16" width="454" height="272" rx="18" fill="#171B26" stroke="#3A2025" stroke-width="1.5"/>
+  <rect x="34" y="34" width="228" height="28" rx="14" fill="#3A2025"/>
+  <text x="148" y="53" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#FF8A80">WITHOUT SNIPTUTOR · 25–40s</text>
+
+  <text x="34" y="88" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" font-weight="700" fill="#F4F1E8">The Context-Switching Grind</text>
+
+  <g font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13.5" fill="#9AA3B2">
+    <circle cx="44" cy="118" r="4" fill="#FF8A80"/>
+    <text x="58" y="123">Take a full-screen screenshot &amp; manually crop it</text>
+
+    <circle cx="44" cy="148" r="4" fill="#FF8A80"/>
+    <text x="58" y="153">Clutter your tablet gallery with hundreds of question images</text>
+
+    <circle cx="44" cy="178" r="4" fill="#FF8A80"/>
+    <text x="58" y="183">Leave Samsung Notes / PDF → open ChatGPT or Gemini app</text>
+
+    <circle cx="44" cy="208" r="4" fill="#FF8A80"/>
+    <text x="58" y="213">Attach image, type a prompt &amp; wait for a wall of text</text>
+
+    <circle cx="44" cy="238" r="4" fill="#FF8A80"/>
+    <text x="58" y="243">Copy broken LaTeX (\frac{a}{b}) that pastes badly into Notes</text>
+
+    <circle cx="44" cy="268" r="4" fill="#FF8A80"/>
+    <text x="58" y="273">Circle to Search freezes the page &amp; bleeds across columns</text>
+  </g>
+
+  <!-- Right Card: SnipTutor Workflow -->
+  <rect x="490" y="16" width="454" height="272" rx="18" fill="#171B26" stroke="#FFC857" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="508" y="34" width="214" height="28" rx="14" fill="#193225"/>
+  <text x="615" y="53" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#9CE6A7">WITH SNIPTUTOR · ~1.1s</text>
+
+  <text x="508" y="88" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" font-weight="700" fill="#FFC857">One S Pen Gesture, Zero Interruption</text>
+
+  <g font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13.5" fill="#F4F1E8">
+    <circle cx="518" cy="118" r="4" fill="#FFC857"/>
+    <text x="532" y="123">Tap floating Sor button &amp; frame the exact question box</text>
+
+    <circle cx="518" cy="148" r="4" fill="#FFC857"/>
+    <text x="532" y="153">Cropped in RAM &amp; wiped — zero files ever hit storage</text>
+
+    <circle cx="518" cy="178" r="4" fill="#4FC3F7"/>
+    <text x="532" y="183">Concise scratchpad steps stream beside your live page</text>
+
+    <circle cx="518" cy="208" r="4" fill="#4FC3F7"/>
+    <text x="532" y="213">Teacher explains intuition aloud + highlights the live page</text>
+
+    <circle cx="518" cy="238" r="4" fill="#9CE6A7"/>
+    <text x="532" y="243">Tap any step to expand, ask by voice, or minimize to — pill</text>
+
+    <circle cx="518" cy="268" r="4" fill="#9CE6A7"/>
+    <text x="532" y="273">Plain Unicode (×, ÷, ², √) copies cleanly into Samsung Notes</text>
+  </g>
+</svg>

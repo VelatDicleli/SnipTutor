@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -58,7 +59,10 @@ import com.kalemleciz.ai.StudyTopic
 import com.kalemleciz.ai.SubjectModule
 import com.kalemleciz.tts.TtsLineFilter
 import com.kalemleciz.ui.InkColors
+import com.kalemleciz.ui.InkIcon
+import com.kalemleciz.ui.InkIconKind
 import com.kalemleciz.ui.InkMaterialTheme
+import com.kalemleciz.ui.InkShapes
 
 /** Live in-card state — updated by OverlayController, observed by Compose. */
 class AnswerCardState {
@@ -208,13 +212,16 @@ fun AnswerFloatingCardContent(state: AnswerCardState, actions: CardActions) {
 
         Surface(
             color = InkColors.Surface,
-            shape = RoundedCornerShape(22.dp),
+            shape = InkShapes.Card,
             tonalElevation = 8.dp,
-            shadowElevation = 16.dp,
-            border = BorderStroke(1.dp, InkColors.Outline.copy(alpha = 0.78f)),
+            shadowElevation = 20.dp,
+            border = BorderStroke(
+                1.2.dp,
+                Brush.verticalGradient(listOf(InkColors.OutlineBright, InkColors.Outline))
+            ),
             modifier = Modifier
-                .widthIn(max = 520.dp)
-                .padding(5.dp)
+                .widthIn(max = 530.dp)
+                .padding(10.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
@@ -242,7 +249,8 @@ fun AnswerFloatingCardContent(state: AnswerCardState, actions: CardActions) {
                 state.errorText?.let { err ->
                     Surface(
                         color = InkColors.ErrorSurface,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = InkShapes.Panel,
+                        border = BorderStroke(1.dp, InkColors.Error.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 5.dp)
@@ -285,8 +293,8 @@ fun AnswerFloatingCardContent(state: AnswerCardState, actions: CardActions) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 3.dp)
-                                .background(InkColors.SurfaceRaised.copy(alpha = 0.72f), RoundedCornerShape(11.dp))
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                                .background(InkColors.SurfaceRaised.copy(alpha = 0.72f), InkShapes.Panel)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 "Bağlam aktif · bu soruya eklendi",
@@ -358,7 +366,10 @@ private fun MinimizedCardPill(state: AnswerCardState, actions: CardActions) {
             )
             Spacer(Modifier.width(8.dp))
             if (state.lines.isNotEmpty() && !state.ttsMuted) {
-                TransportButton(if (state.ttsPaused) "Sürdür" else "Duraklat") {
+                TransportButton(
+                    label = if (state.ttsPaused) "Sürdür" else "Duraklat",
+                    icon = if (state.ttsPaused) InkIconKind.PLAY else InkIconKind.PAUSE
+                ) {
                     actions.onTtsPauseResume()
                 }
                 Spacer(Modifier.width(5.dp))
@@ -664,7 +675,7 @@ private fun LineBlock(line: CardLine, state: AnswerCardState, actions: CardActio
                 Box(
                     modifier = Modifier
                         .padding(top = 2.dp, end = 7.dp)
-                        .background(parsed.tagBg, RoundedCornerShape(6.dp))
+                        .background(parsed.tagBg, InkShapes.Tag)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -735,25 +746,34 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(InkColors.SurfaceSoft, RoundedCornerShape(12.dp))
+                .background(InkColors.SurfaceSoft, InkShapes.Panel)
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
             val speakingNow = state.activeSpokenLineId > 0 && !state.ttsMuted && !state.ttsPaused
-            Text(
-                text = when {
-                    state.ttsMuted -> "Sessiz"
-                    state.ttsPaused -> "Durakladı"
-                    speakingNow -> "Anlatıyor"
-                    else -> "Ses"
-                },
-                color = if (speakingNow) InkColors.Cyan else InkColors.TextMuted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
+            Box(
+                modifier = Modifier
+                    .padding(start = 2.dp, end = 2.dp)
+                    .size(7.dp)
+                    .background(
+                        when {
+                            state.ttsMuted -> InkColors.Outline
+                            state.ttsPaused -> InkColors.Highlighter
+                            speakingNow -> InkColors.Cyan
+                            else -> InkColors.TextMuted.copy(alpha = 0.6f)
+                        },
+                        CircleShape
+                    )
             )
-            TransportButton(if (state.ttsPaused) "Sürdür" else "Duraklat") { actions.onTtsPauseResume() }
-            TransportButton("Baştan") { actions.onTtsReplay() }
-            TransportButton(if (state.ttsMuted) "Ses aç" else "Sessiz") { actions.onTtsMuteToggle() }
+            Spacer(Modifier.weight(1f))
+            TransportButton(
+                label = if (state.ttsPaused) "Sürdür" else "Duraklat",
+                icon = if (state.ttsPaused) InkIconKind.PLAY else InkIconKind.PAUSE
+            ) { actions.onTtsPauseResume() }
+            TransportButton("Baştan", icon = InkIconKind.REPLAY) { actions.onTtsReplay() }
+            TransportButton(
+                label = if (state.ttsMuted) "Ses aç" else "Sessiz",
+                icon = if (state.ttsMuted) InkIconKind.VOLUME_ON else InkIconKind.VOLUME_OFF
+            ) { actions.onTtsMuteToggle() }
             TransportButton(state.ttsSpeedLabel) { actions.onTtsSpeedCycle() }
         }
 
@@ -764,12 +784,12 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SmallChip("Sesli sor", accent = true) {
+            SmallChip("Sesli sor", accent = true, icon = InkIconKind.MIC) {
                 openDrawer = null
                 actions.onVoiceQuestion()
             }
             if (!busy && state.hasImageInRam) {
-                SmallChip("Derin çöz") {
+                SmallChip("Derin çöz", icon = InkIconKind.SPARKLE) {
                     openDrawer = null
                     actions.onDeepSolve()
                 }
@@ -777,21 +797,24 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
             if (state.memoryEnabled) {
                 SmallChip(
                     label = "Zorlandım",
-                    selected = openDrawer == "topic"
+                    selected = openDrawer == "topic",
+                    icon = InkIconKind.FLAG
                 ) {
                     openDrawer = if (openDrawer == "topic") null else "topic"
                 }
             }
             SmallChip(
                 label = "Kopyala",
-                selected = openDrawer == "copy"
+                selected = openDrawer == "copy",
+                icon = InkIconKind.COPY
             ) {
                 openDrawer = if (openDrawer == "copy") null else "copy"
             }
             if (!busy && state.hasImageInRam) {
                 SmallChip(
                     label = "Mod ▾",
-                    selected = openDrawer == "mode"
+                    selected = openDrawer == "mode",
+                    icon = InkIconKind.LAYERS
                 ) {
                     openDrawer = if (openDrawer == "mode") null else "mode"
                 }
@@ -803,7 +826,7 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .background(InkColors.SurfaceSoft, InkShapes.Panel)
                         .padding(6.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -828,7 +851,7 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .background(InkColors.SurfaceSoft, InkShapes.Panel)
                         .padding(6.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -845,7 +868,7 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(InkColors.SurfaceSoft, RoundedCornerShape(11.dp))
+                        .background(InkColors.SurfaceSoft, InkShapes.Panel)
                         .padding(6.dp)
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -863,22 +886,30 @@ private fun ActionDock(state: AnswerCardState, actions: CardActions) {
 }
 
 @Composable
-private fun TransportButton(label: String, onClick: () -> Unit) {
+private fun TransportButton(label: String, icon: InkIconKind? = null, onClick: () -> Unit) {
     Surface(
         color = InkColors.SurfaceRaised,
-        shape = RoundedCornerShape(9.dp),
-        border = BorderStroke(1.dp, InkColors.Outline.copy(alpha = 0.65f)),
+        shape = InkShapes.Pill,
+        border = BorderStroke(1.dp, InkColors.Outline.copy(alpha = 0.7f)),
         modifier = Modifier
             .defaultMinSize(minHeight = 32.dp)
             .clickable { onClick() }
     ) {
-        Text(
-            text = label,
-            color = InkColors.TextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+        ) {
+            if (icon != null) {
+                InkIcon(icon, tint = InkColors.TextSecondary, size = 12.dp)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = label,
+                color = InkColors.TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
@@ -1037,7 +1068,7 @@ private fun FollowUpSection(state: AnswerCardState, actions: CardActions) {
                 val canSend = fieldState.value.isNotBlank()
                 Surface(
                     color = if (canSend) InkColors.Highlighter else InkColors.SurfaceRaised,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = InkShapes.Pill,
                     modifier = Modifier
                         .padding(end = 6.dp)
                         .clickable(enabled = canSend) { submitFollowUp() }
@@ -1047,12 +1078,12 @@ private fun FollowUpSection(state: AnswerCardState, actions: CardActions) {
                         color = if (canSend) InkColors.InkOnHighlighter else InkColors.TextMuted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                     )
                 }
             },
             textStyle = TextStyle(fontSize = 13.sp, color = InkColors.TextPrimary),
-            shape = RoundedCornerShape(13.dp),
+            shape = InkShapes.Panel,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 7.dp)
@@ -1066,6 +1097,7 @@ private fun SmallChip(
     label: String,
     accent: Boolean = false,
     selected: Boolean = false,
+    icon: InkIconKind? = null,
     onClick: () -> Unit
 ) {
     val bg = when {
@@ -1075,8 +1107,8 @@ private fun SmallChip(
     }
     val border = when {
         accent -> InkColors.Highlighter
-        selected -> InkColors.Highlighter.copy(alpha = 0.7f)
-        else -> InkColors.Outline.copy(alpha = 0.7f)
+        selected -> InkColors.Highlighter.copy(alpha = 0.75f)
+        else -> InkColors.Outline.copy(alpha = 0.72f)
     }
     val fg = when {
         accent -> InkColors.InkOnHighlighter
@@ -1085,20 +1117,27 @@ private fun SmallChip(
     }
     Surface(
         color = bg,
-        shape = RoundedCornerShape(10.dp),
+        shape = InkShapes.Pill,
         border = BorderStroke(1.dp, border),
         modifier = Modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 35.dp)
             .clickable { onClick() }
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
         ) {
+            if (icon != null) {
+                InkIcon(icon, tint = fg, size = 12.dp)
+                Spacer(Modifier.width(4.dp))
+            }
             Text(
                 text = label,
                 color = fg,
                 fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false,
                 fontWeight = if (accent || selected) FontWeight.Bold else FontWeight.Medium
             )
         }

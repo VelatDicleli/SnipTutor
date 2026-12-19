@@ -63,6 +63,7 @@ import com.kalemleciz.ai.AiRequest
 import com.kalemleciz.service.StudyAccessibilityService
 import com.kalemleciz.ui.InkColors
 import com.kalemleciz.ui.InkMaterialTheme
+import com.kalemleciz.ui.InkShapes
 import kotlinx.coroutines.launch
 
 class SettingsActivity : ComponentActivity() {
@@ -479,7 +480,7 @@ private fun StudyAppsSelector(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
-            .background(InkColors.SurfaceSoft, RoundedCornerShape(14.dp))
+            .background(InkColors.SurfaceSoft, InkShapes.Panel)
             .padding(11.dp)
     ) {
         Text(
@@ -497,7 +498,7 @@ private fun StudyAppsSelector(
                 val active = pkg in selectedPackages
                 Surface(
                     color = if (active) InkColors.HighlighterSoft else InkColors.SurfaceRaised,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = InkShapes.Pill,
                     border = BorderStroke(
                         1.dp,
                         if (active) InkColors.Highlighter else InkColors.Outline.copy(alpha = 0.7f)
@@ -509,7 +510,7 @@ private fun StudyAppsSelector(
                         color = if (active) InkColors.Highlighter else InkColors.TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -565,110 +566,126 @@ private fun HeroCard(
 ) {
     var feedbackText by remember { mutableStateOf<String?>(null) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF202636), Color(0xFF171B26), Color(0xFF261E12))
-                ),
-                RoundedCornerShape(24.dp)
+    Surface(
+        color = Color.Transparent,
+        shape = InkShapes.Card,
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(InkColors.Highlighter.copy(alpha = 0.38f), InkColors.Outline)
             )
-            .padding(18.dp)
+        ),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Kalemle Çiz",
-                    color = InkColors.TextPrimary,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    "Sessiz çalışma koçun",
-                    color = InkColors.TextSecondary,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            Surface(
-                color = if (allReady) InkColors.SuccessSurface else InkColors.HighlighterSoft,
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(
-                    1.dp,
-                    if (allReady) InkColors.Success.copy(alpha = 0.45f) else InkColors.Highlighter.copy(alpha = 0.5f)
-                )
-            ) {
-                Text(
-                    if (allReady) "Çalışmaya hazır" else "$readyCount/3 hazır",
-                    color = if (allReady) InkColors.Success else InkColors.Highlighter,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(15.dp))
-        Button(
-            onClick = {
-                if (serviceAttached) {
-                    onTestButton()
-                    feedbackText = "Buton durumu değiştirildi — tabletin kenarına bak."
-                } else {
-                    feedbackText = "Önce erişilebilirlik servisini aç; sonra test çalışır."
-                }
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = InkColors.Highlighter,
-                contentColor = InkColors.InkOnHighlighter
-            ),
-            shape = RoundedCornerShape(14.dp),
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 50.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF202636), Color(0xFF171B26), Color(0xFF261E12))
+                    )
+                )
+                .padding(18.dp)
         ) {
-            Text("Sor butonunu test et", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Kalemle Çiz",
+                        color = InkColors.TextPrimary,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        "Sessiz çalışma koçun",
+                        color = InkColors.TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Surface(
+                    color = if (allReady) InkColors.SuccessSurface else InkColors.HighlighterSoft,
+                    shape = InkShapes.Pill,
+                    border = BorderStroke(
+                        1.dp,
+                        if (allReady) InkColors.Success.copy(alpha = 0.45f) else InkColors.Highlighter.copy(alpha = 0.5f)
+                    )
+                ) {
+                    Text(
+                        if (allReady) "Çalışmaya hazır" else "$readyCount/3 hazır",
+                        color = if (allReady) InkColors.Success else InkColors.Highlighter,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(15.dp))
+            Button(
+                onClick = {
+                    if (serviceAttached) {
+                        onTestButton()
+                        feedbackText = "Buton durumu değiştirildi — tabletin kenarına bak."
+                    } else {
+                        feedbackText = "Önce erişilebilirlik servisini aç; sonra test çalışır."
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = InkColors.Highlighter,
+                    contentColor = InkColors.InkOnHighlighter
+                ),
+                shape = InkShapes.Pill,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+            ) {
+                Text("Sor butonunu test et", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                feedbackText ?: if (!serviceAttached) {
+                    "Erişilebilirlik servisi kapalıyken test butonu çalışmaz; önce kurulumu tamamla."
+                } else {
+                    "Servis hazırken bu buton Hızlı Ayarlar karesiyle aynı işi yapar."
+                },
+                color = if (serviceAttached) InkColors.TextSecondary else InkColors.Highlighter,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
         }
-        Text(
-            feedbackText ?: if (!serviceAttached) {
-                "Erişilebilirlik servisi kapalıyken test butonu çalışmaz; önce kurulumu tamamla."
-            } else {
-                "Servis hazırken bu buton Hızlı Ayarlar karesiyle aynı işi yapar."
-            },
-            color = if (serviceAttached) InkColors.TextSecondary else InkColors.Highlighter,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
-            modifier = Modifier.padding(top = 6.dp)
-        )
     }
 }
 
 @Composable
 private fun SectionCard(title: String, subtitle: String, content: @Composable () -> Unit) {
-    Column(
+    Surface(
+        color = InkColors.Surface,
+        shape = InkShapes.Card,
+        border = BorderStroke(1.dp, InkColors.Outline.copy(alpha = 0.72f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 7.dp)
-            .background(InkColors.Surface, RoundedCornerShape(20.dp))
-            .padding(horizontal = 15.dp, vertical = 14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                title,
-                color = InkColors.TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                subtitle,
-                color = InkColors.TextMuted,
-                fontSize = 11.sp
-            )
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    color = InkColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    subtitle,
+                    color = InkColors.TextMuted,
+                    fontSize = 11.sp
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            content()
         }
-        Spacer(Modifier.height(10.dp))
-        content()
     }
 }
 
@@ -708,7 +725,7 @@ private fun PermissionRow(title: String, detail: String, active: Boolean, button
                     containerColor = InkColors.Highlighter,
                     contentColor = InkColors.InkOnHighlighter
                 ),
-                shape = RoundedCornerShape(10.dp)
+                shape = InkShapes.Pill
             ) {
                 Text(buttonLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
@@ -718,19 +735,23 @@ private fun PermissionRow(title: String, detail: String, active: Boolean, button
 
 @Composable
 private fun ProviderChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (active) InkColors.InkOnHighlighter else InkColors.TextSecondary,
-        fontSize = 13.sp,
-        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-        modifier = Modifier
-            .background(
-                if (active) InkColors.Highlighter else InkColors.SurfaceRaised,
-                RoundedCornerShape(11.dp)
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 15.dp, vertical = 9.dp)
-    )
+    Surface(
+        color = if (active) InkColors.Highlighter else InkColors.SurfaceRaised,
+        shape = InkShapes.Pill,
+        border = BorderStroke(
+            1.dp,
+            if (active) InkColors.Highlighter else InkColors.Outline.copy(alpha = 0.7f)
+        ),
+        modifier = Modifier.clickable { onClick() }
+    ) {
+        Text(
+            label,
+            color = if (active) InkColors.InkOnHighlighter else InkColors.TextSecondary,
+            fontSize = 13.sp,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
 }
 
 @Composable
@@ -741,7 +762,7 @@ private fun KeyField(label: String, value: String, onChange: (String) -> Unit) {
         label = { Text(label, fontSize = 12.sp) },
         singleLine = true,
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = InkColors.TextPrimary),
-        shape = RoundedCornerShape(13.dp),
+        shape = InkShapes.Panel,
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
@@ -779,7 +800,7 @@ private fun SecretKeyField(
                 )
             },
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = InkColors.TextPrimary),
-            shape = RoundedCornerShape(13.dp),
+            shape = InkShapes.Panel,
             modifier = Modifier.fillMaxWidth()
         )
         Row(
@@ -837,43 +858,48 @@ private fun VoiceEngineOption(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        color = if (selected) InkColors.HighlighterSoft else InkColors.SurfaceRaised.copy(alpha = 0.55f),
+        shape = InkShapes.Panel,
+        border = BorderStroke(
+            1.dp,
+            if (selected) InkColors.Highlighter.copy(alpha = 0.55f) else InkColors.Outline.copy(alpha = 0.45f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .background(
-                if (selected) InkColors.HighlighterSoft else InkColors.SurfaceRaised.copy(alpha = 0.55f),
-                RoundedCornerShape(13.dp)
-            )
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 9.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(18.dp)
-                .background(
-                    if (selected) InkColors.Highlighter else InkColors.Outline,
-                    CircleShape
-                )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .background(InkColors.InkOnHighlighter, CircleShape)
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(18.dp)
+                    .background(
+                        if (selected) InkColors.Highlighter else InkColors.Outline,
+                        CircleShape
+                    )
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .background(InkColors.InkOnHighlighter, CircleShape)
+                    )
+                }
+            }
+            Spacer(Modifier.padding(5.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = InkColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    detail,
+                    color = if (selected) Color(0xFFD9CBA6) else InkColors.TextMuted,
+                    fontSize = 11.sp
                 )
             }
-        }
-        Spacer(Modifier.padding(5.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = InkColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                detail,
-                color = if (selected) Color(0xFFD9CBA6) else InkColors.TextMuted,
-                fontSize = 11.sp
-            )
         }
     }
 }

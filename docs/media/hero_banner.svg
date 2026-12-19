@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 248" width="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141926"/>
+      <stop offset="55%" stop-color="#171B26"/>
+      <stop offset="100%" stop-color="#251D12"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFC857" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#434E66" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#4FC3F7" stop-opacity="0.45"/>
+    </linearGradient>
+    <radialGradient id="iconGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFC857" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFC857" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Main card -->
+  <rect x="2" y="2" width="956" height="244" rx="24" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="2"/>
+
+  <!-- Left icon emblem -->
+  <circle cx="112" cy="124" r="68" fill="url(#iconGlow)"/>
+  <rect x="58" y="70" width="108" height="108" rx="30" fill="#10131A" stroke="#303849" stroke-width="2"/>
+  <rect x="61" y="73" width="102" height="102" rx="27" fill="none" stroke="#FFC857" stroke-opacity="0.45" stroke-width="1.2"/>
+
+  <!-- Selection frame corners -->
+  <path d="M80 99 L80 86 L93 86" fill="none" stroke="#FFC857" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M131 86 L144 86 L144 99" fill="none" stroke="#FFC857" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M80 149 L80 162 L93 162" fill="none" stroke="#FFC857" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M131 162 L144 162 L144 149" fill="none" stroke="#FFC857" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Cyan step line + S Pen -->
+  <line x1="92" y1="149" x2="116" y2="149" stroke="#4FC3F7" stroke-width="3.8" stroke-linecap="round"/>
+  <line x1="98" y1="138" x2="132" y2="104" stroke="#F4F1E8" stroke-width="6.8" stroke-linecap="round"/>
+  <polygon points="91,145 95,135 101,141" fill="#FFC857"/>
+
+  <!-- Gold mode badge -->
+  <circle cx="156" cy="78" r="15" fill="#FFC857" stroke="#10131A" stroke-width="3"/>
+  <text x="156" y="83" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" font-weight="800" fill="#241A04">S</text>
+
+  <!-- Title & subtitle -->
+  <text x="198" y="88" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="38" font-weight="800" fill="#F4F1E8">SnipTutor</text>
+  <rect x="388" y="62" width="122" height="30" rx="15" fill="#33FFC857" stroke="#FFC857" stroke-opacity="0.55" stroke-width="1"/>
+  <text x="449" y="82" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" font-weight="700" fill="#FFC857">Kalemle Çiz</text>
+
+  <text x="198" y="122" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" font-weight="500" fill="#F4F1E8">Frame any question with your S Pen. Keep your study page live. Let a private AI tutor explain aloud.</text>
+  <text x="198" y="148" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="14" fill="#9AA3B2">Built for Samsung Notes, PDFs &amp; exam sheets — zero frozen screens, zero saved screenshots, zero LaTeX mess.</text>
+
+  <!-- Feature pills -->
+  <g font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700">
+    <rect x="198" y="174" width="166" height="32" rx="16" fill="#FFC857"/>
+    <text x="281" y="195" text-anchor="middle" fill="#241A04">~1.1s Pen-Up to Answer</text>
+
+    <rect x="374" y="174" width="174" height="32" rx="16" fill="#202636" stroke="#434E66" stroke-width="1"/>
+    <text x="461" y="195" text-anchor="middle" fill="#9CE6A7">100% RAM-Only Capture</text>
+
+    <rect x="558" y="174" width="188" height="32" rx="16" fill="#202636" stroke="#434E66" stroke-width="1"/>
+    <text x="652" y="195" text-anchor="middle" fill="#4FC3F7">Voice + Live Page Marks</text>
+
+    <rect x="756" y="174" width="172" height="32" rx="16" fill="#202636" stroke="#434E66" stroke-width="1"/>
+    <text x="842" y="195" text-anchor="middle" fill="#F4F1E8">6 Exam Solve Modes</text>
+  </g>
+</svg>

@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -40,21 +42,36 @@ class FloatingAskButton(
             alpha = value
         }
 
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(86, 0, 0, 0)
+        style = Paint.Style.FILL
+    }
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(34, 255, 200, 87)
+        color = Color.argb(30, 255, 200, 87)
         style = Paint.Style.FILL
     }
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(23, 27, 38)
         style = Paint.Style.FILL
     }
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(138, 255, 200, 87)
+    private val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(48, 56, 73)
         style = Paint.Style.STROKE
     }
-    private val underlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val innerAccentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(128, 255, 200, 87)
+        style = Paint.Style.STROKE
+    }
+    private val penIconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(255, 200, 87)
-        style = Paint.Style.FILL
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val penStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(244, 241, 232)
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
     }
     private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(255, 200, 87)
@@ -67,14 +84,15 @@ class FloatingAskButton(
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(244, 241, 232)
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(36, 26, 4)
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = Typeface.DEFAULT_BOLD
     }
     private val rect = RectF()
+    private val iconPath = Path()
 
     private var downRawX = 0f
     private var downRawY = 0f
@@ -102,64 +120,89 @@ class FloatingAskButton(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val size = dp(56)
-        setMeasuredDimension(size, size + dp(18))
+        val size = dp(60)
+        setMeasuredDimension(size, size + dp(14))
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val buttonSize = min(w, dp(56).toFloat())
+        val boxSize = min(w, dp(54).toFloat())
         val cx = w / 2f
-        val cy = buttonSize / 2f
-        val radius = buttonSize / 2f - dp(2)
-        val scale = if (pressed) 0.94f else 1f
+        val cy = dp(4) + boxSize / 2f
+        val half = boxSize / 2f - dp(2)
+        val corner = dp(17).toFloat()
+        val scale = if (pressed) 0.93f else 1f
 
         canvas.save()
         canvas.scale(scale, scale, cx, cy)
 
-        canvas.drawCircle(cx, cy, radius + dp(2), haloPaint)
-        canvas.drawCircle(cx, cy, radius, bgPaint)
-        ringPaint.strokeWidth = dp(1).toFloat()
-        canvas.drawCircle(cx, cy, radius - dp(1), ringPaint)
+        rect.set(cx - half - dp(1.5f), cy - half + dp(1.5f), cx + half + dp(1.5f), cy + half + dp(3.5f))
+        canvas.drawRoundRect(rect, corner + dp(1.5f), corner + dp(1.5f), shadowPaint)
 
-        textPaint.textSize = buttonSize * 0.25f
-        val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f - dp(1)
+        rect.set(cx - half - dp(2f), cy - half - dp(2f), cx + half + dp(2f), cy + half + dp(2f))
+        canvas.drawRoundRect(rect, corner + dp(2f), corner + dp(2f), haloPaint)
+
+        rect.set(cx - half, cy - half, cx + half, cy + half)
+        canvas.drawRoundRect(rect, corner, corner, bgPaint)
+
+        outerBorderPaint.strokeWidth = dp(1.2f)
+        canvas.drawRoundRect(rect, corner, corner, outerBorderPaint)
+
+        val inset = dp(1.4f)
+        rect.inset(inset, inset)
+        innerAccentPaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(rect, corner - inset, corner - inset, innerAccentPaint)
+
+        // Minimal frame-corners + pen stroke icon above "Sor"
+        val icY = cy - dp(8.5f)
+        val icHalf = dp(7.5f)
+        val tick = dp(4f)
+        penIconPaint.strokeWidth = dp(1.6f)
+        iconPath.reset()
+        iconPath.moveTo(cx - icHalf, icY - icHalf + tick)
+        iconPath.lineTo(cx - icHalf, icY - icHalf)
+        iconPath.lineTo(cx - icHalf + tick, icY - icHalf)
+        iconPath.moveTo(cx + icHalf - tick, icY + icHalf)
+        iconPath.lineTo(cx + icHalf, icY + icHalf)
+        iconPath.lineTo(cx + icHalf, icY + icHalf - tick)
+        canvas.drawPath(iconPath, penIconPaint)
+
+        penStrokePaint.strokeWidth = dp(2.1f)
+        canvas.drawLine(cx - dp(3.5f), icY + dp(3.5f), cx + dp(4.5f), icY - dp(4.5f), penStrokePaint)
+
+        textPaint.textSize = dp(11.5f)
+        val textY = cy + dp(12.5f)
         canvas.drawText("Sor", cx, textY, textPaint)
 
-        val underlineW = dp(15).toFloat()
-        val underlineY = cy + dp(15)
-        rect.set(cx - underlineW / 2f, underlineY, cx + underlineW / 2f, underlineY + dp(3))
-        canvas.drawRoundRect(rect, dp(2).toFloat(), dp(2).toFloat(), underlinePaint)
-
-        val badgeR = dp(10).toFloat()
-        val bx = badgeCenterX(cx, buttonSize)
-        val by = badgeCenterY(cy, buttonSize)
+        val badgeR = dp(10.5f)
+        val bx = badgeCenterX(cx, boxSize)
+        val by = badgeCenterY(cy, boxSize)
         canvas.drawCircle(bx, by, badgeR, badgePaint)
-        badgeRingPaint.strokeWidth = dp(2).toFloat()
+        badgeRingPaint.strokeWidth = dp(2f)
         canvas.drawCircle(bx, by, badgeR, badgeRingPaint)
-        badgeTextPaint.textSize = badgeR * 1.12f
+        badgeTextPaint.textSize = badgeR * 1.08f
         val badgeY = by - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
         canvas.drawText(badgeText, bx, badgeY, badgeTextPaint)
 
         canvas.restore()
     }
 
-    private fun badgeCenterX(cx: Float, buttonSize: Float): Float =
-        cx + buttonSize / 2f - dp(12)
+    private fun badgeCenterX(cx: Float, boxSize: Float): Float =
+        cx + boxSize / 2f - dp(8f)
 
-    private fun badgeCenterY(cy: Float, buttonSize: Float): Float =
-        cy - buttonSize / 2f + dp(12)
+    private fun badgeCenterY(cy: Float, boxSize: Float): Float =
+        cy - boxSize / 2f + dp(7f)
 
     /** Touch-on-badge hit test (before drag). */
     private fun isOnBadge(x: Float, y: Float): Boolean {
-        val buttonSize = dp(56).toFloat()
+        val boxSize = dp(54).toFloat()
         val cx = width / 2f
-        val cy = buttonSize / 2f
-        val bx = badgeCenterX(cx, buttonSize)
-        val by = badgeCenterY(cy, buttonSize)
+        val cy = dp(4) + boxSize / 2f
+        val bx = badgeCenterX(cx, boxSize)
+        val by = badgeCenterY(cy, boxSize)
         val dx = x - bx
         val dy = y - by
-        return dx * dx + dy * dy < dp(19) * dp(19)
+        return dx * dx + dy * dy < dp(20) * dp(20)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -189,7 +232,7 @@ class FloatingAskButton(
                 if (dragging) {
                     val params = layoutParams ?: return true
                     val dm = resources.displayMetrics
-                    val w = width.takeIf { it > 0 } ?: dp(56)
+                    val w = width.takeIf { it > 0 } ?: dp(60)
                     val h = height.takeIf { it > 0 } ?: dp(74)
                     params.x = (startX + dx.toInt()).coerceIn(0, (dm.widthPixels - w).coerceAtLeast(0))
                     params.y = (startY + dy.toInt()).coerceIn(dp(28), (dm.heightPixels - h - dp(48)).coerceAtLeast(dp(28)))
@@ -235,7 +278,7 @@ class FloatingAskButton(
         val dm = resources.displayMetrics
         val displayWidth = dm.widthPixels
         val displayHeight = dm.heightPixels
-        val w = width.takeIf { it > 0 } ?: dp(56)
+        val w = width.takeIf { it > 0 } ?: dp(60)
         val h = height.takeIf { it > 0 } ?: dp(74)
         val minY = dp(32)
         val maxY = (displayHeight - h - dp(56)).coerceAtLeast(minY)

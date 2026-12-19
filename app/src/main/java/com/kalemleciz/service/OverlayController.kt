@@ -232,9 +232,9 @@ class OverlayController(
                 },
                 onBadgeTap = { toggleBadgePicker() }
             )
-            val size = dp(56)
+            val size = dp(60)
             val params = WindowManager.LayoutParams(
-                size, size + dp(18),
+                size, size + dp(14),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -400,33 +400,57 @@ class OverlayController(
     private fun setHideTargetVisible(visible: Boolean) {
         if (visible && hideTarget == null) {
             val target = object : View(service) {
+                private val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(46, 255, 138, 128)
+                    style = android.graphics.Paint.Style.FILL
+                }
+                private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(238, 58, 32, 37)
+                    style = android.graphics.Paint.Style.FILL
+                }
+                private val strokePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(185, 255, 138, 128)
+                    strokeWidth = dp(2).toFloat()
+                    style = android.graphics.Paint.Style.STROKE
+                }
+                private val iconPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(255, 138, 128)
+                    strokeWidth = dp(2.5f).toFloat()
+                    strokeCap = android.graphics.Paint.Cap.ROUND
+                    style = android.graphics.Paint.Style.STROKE
+                }
+
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                    setMeasuredDimension(dp(56), dp(56))
+                    setMeasuredDimension(dp(64), dp(64))
                 }
 
                 override fun onDraw(canvas: android.graphics.Canvas) {
-                    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                    paint.color = android.graphics.Color.argb(220, 200, 40, 40)
-                    canvas.drawCircle(width / 2f, height / 2f, width / 2f, paint)
-                    paint.color = android.graphics.Color.WHITE
-                    paint.strokeWidth = dp(3).toFloat()
-                    paint.style = android.graphics.Paint.Style.STROKE
-                    val m = width / 3.4f
-                    canvas.drawLine(m, m, width - m, height - m, paint)
-                    canvas.drawLine(width - m, m, m, height - m, paint)
+                    val cx = width / 2f
+                    val cy = height / 2f
+                    val r = dp(25).toFloat()
+                    canvas.drawCircle(cx, cy, r + dp(5), haloPaint)
+                    canvas.drawCircle(cx, cy, r, fillPaint)
+                    canvas.drawCircle(cx, cy, r, strokePaint)
+                    val m = dp(7).toFloat()
+                    canvas.drawLine(cx - m, cy - m, cx + m, cy + m, iconPaint)
+                    canvas.drawLine(cx + m, cy - m, cx - m, cy + m, iconPaint)
                 }
             }
             val params = WindowManager.LayoutParams(
-                dp(56), dp(56),
+                dp(64), dp(64),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = dp(40)
+                y = dp(48)
             }
             if (!attach(target, params)) return
+            target.alpha = 0f
+            target.scaleX = 0.82f
+            target.scaleY = 0.82f
+            target.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(140).start()
             hideTarget = target
             target.post {
                 val loc = IntArray(2)
@@ -878,9 +902,9 @@ class OverlayController(
         val screenW = service.resources.displayMetrics.widthPixels
         val isTablet = service.resources.configuration.screenWidthDp >= 700
         return if (isTablet) {
-            (screenW * 0.44f).toInt().coerceIn(dp(370), dp(520))
+            (screenW * 0.47f).toInt().coerceIn(dp(400), dp(530))
         } else {
-            (screenW * 0.88f).toInt().coerceAtMost(dp(520))
+            (screenW * 0.90f).toInt().coerceAtMost(dp(530))
         }
     }
 
@@ -1335,4 +1359,7 @@ class OverlayController(
 
     private fun dp(value: Int): Int =
         (value * service.resources.displayMetrics.density).toInt()
+
+    private fun dp(value: Float): Float =
+        value * service.resources.displayMetrics.density
 }

@@ -4,21 +4,49 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- pen tip: diagonal white stroke from bottom-left to top-right -->
+    <!-- soft warm highlighter aura -->
     <path
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="7"
+        android:fillColor="#1EFFC857"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0" />
+    <!-- selection frame corners in signature highlighter gold -->
+    <path
+        android:strokeColor="#FFC857"
+        android:strokeWidth="4.2"
         android:strokeLineCap="round"
-        android:pathData="M34,74 L72,36" />
-    <!-- selection corners -->
+        android:strokeLineJoin="round"
+        android:pathData="M30,43 L30,30 L43,30" />
+    <path
+        android:strokeColor="#FFC857"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M65,30 L78,30 L78,43" />
+    <path
+        android:strokeColor="#FFC857"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M30,65 L30,78 L43,78" />
+    <path
+        android:strokeColor="#FFC857"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M65,78 L78,78 L78,65" />
+    <!-- subtle cyan step underline -->
     <path
         android:strokeColor="#4FC3F7"
-        android:strokeWidth="4"
+        android:strokeWidth="3.6"
         android:strokeLineCap="round"
-        android:pathData="M30,42 L30,30 L42,30" />
+        android:pathData="M39,69 L57,69" />
+    <!-- S Pen diagonal stroke in warm paper white -->
     <path
-        android:strokeColor="#4FC3F7"
-        android:strokeWidth="4"
+        android:strokeColor="#F4F1E8"
+        android:strokeWidth="6.4"
         android:strokeLineCap="round"
-        android:pathData="M66,78 L78,78 L78,66" />
+        android:pathData="M43,62 L69,36" />
+    <!-- gold pen nib -->
+    <path
+        android:fillColor="#FFC857"
+        android:pathData="M38,67 L41,59 L46,64 Z" />
 </vector>
